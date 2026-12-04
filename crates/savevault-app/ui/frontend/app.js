@@ -2,6 +2,76 @@ const { invoke } = window.__TAURI__.core;
 
 // ── Utilitários ───────────────────────────────────────────────────────────────
 
+function escapeHtml(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+// Delegação global segura (compatível com CSP script-src 'self', sem onclick/onerror inline)
+document.addEventListener("click", (event) => {
+    const actionEl = event.target.closest("[data-action]");
+    if (!actionEl) return;
+
+    const action = actionEl.dataset.action;
+    switch (action) {
+        case "trigger-scan":
+            window.triggerScanGames?.();
+            break;
+        case "open-add-game":
+            if (typeof window.openAddGameModal === "function") {
+                window.openAddGameModal();
+            } else {
+                document.getElementById("btn-open-add-game")?.click();
+            }
+            break;
+        case "delete-game":
+            event.stopPropagation();
+            window.confirmDeleteGame?.(actionEl.dataset.locId || "", actionEl.dataset.gameName || "");
+            break;
+        case "open-game-details":
+            window.openGameDetails?.(actionEl.dataset.locId || "");
+            break;
+        case "restore-snapshot":
+            window.handleRestoreSnapshot?.(
+                actionEl.dataset.snapshotId || "",
+                actionEl.dataset.gameName || "",
+                Number(actionEl.dataset.version || 0),
+                actionEl.dataset.targetType || "latest"
+            );
+            break;
+        case "quick-enable-onedrive":
+            window.quickEnableOneDrive?.(actionEl.dataset.folderPath || "");
+            break;
+        case "open-cloud-modal":
+            window.openCloudModal?.();
+            break;
+        case "select-cloud-folder":
+            window.selectCloudFolder?.(actionEl.dataset.provider || "", actionEl.dataset.folderPath || "");
+            break;
+    }
+});
+
+document.addEventListener(
+    "error",
+    (event) => {
+        const img = event.target;
+        if (img && img.tagName === "IMG" && img.dataset.coverFallback === "1") {
+            window.handleCoverError?.(
+                img,
+                img.dataset.appId || "",
+                img.dataset.gameName || "",
+                img.dataset.initials || "?",
+                img.dataset.gradClass || "grad-0"
+            );
+        }
+    },
+    true
+);
+
 function timeAgo(isoString) {
     if (!isoString) return "—";
     const now = new Date();
@@ -36,7 +106,14 @@ function showToast(message, type = "info") {
     const toast = document.createElement("div");
     toast.className = `toast ${type}`;
     const icon = type === "success" ? "✓" : type === "error" ? "✕" : "ℹ";
-    toast.innerHTML = `<span style="font-weight:700;font-size:14px;">${icon}</span><span style="flex:1;">${message}</span>`;
+    const iconSpan = document.createElement("span");
+    iconSpan.style.fontWeight = "700";
+    iconSpan.style.fontSize = "14px";
+    iconSpan.textContent = icon;
+    const msgSpan = document.createElement("span");
+    msgSpan.style.flex = "1";
+    msgSpan.textContent = String(message ?? "");
+    toast.append(iconSpan, msgSpan);
     container.appendChild(toast);
     setTimeout(() => {
         toast.style.opacity = "0";
@@ -265,8 +342,18 @@ window.handleCoverError = async function(img, appId, gameName, initials, gradCla
         } catch (_) {}
     }
     const isSmall = img.classList.contains("game-cover-art-sm");
-    const styleAttr = isSmall ? 'style="width:38px;height:38px;"' : 'style="width:44px;height:44px;font-size:14px;"';
-    img.outerHTML = `<div class="game-avatar ${gradClass}" ${styleAttr}>${initials}</div>`;
+    const avatar = document.createElement("div");
+    avatar.className = `game-avatar ${gradClass}`;
+    if (isSmall) {
+        avatar.style.width = "38px";
+        avatar.style.height = "38px";
+    } else {
+        avatar.style.width = "44px";
+        avatar.style.height = "44px";
+        avatar.style.fontSize = "14px";
+    }
+    avatar.textContent = initials;
+    img.replaceWith(avatar);
 };
 
 async function updateCloudBadge() {
@@ -369,11 +456,11 @@ function renderJogosRecentes(locations) {
             <h3 style="font-size:15px;font-weight:600;margin-bottom:6px;color:var(--text-primary, #f1f5f9);">Nenhum jogo monitorado no momento</h3>
             <p style="font-size:13px;color:#94a3b8;max-width:440px;margin:0 auto 16px auto;">O Checkpoint busca jogos instalados da Steam, GOG e pastas locais de saves. Clique no botão abaixo para escanear seu computador.</p>
             <div style="display:flex;justify-content:center;gap:10px;flex-wrap:wrap;">
-                <button onclick="window.triggerScanGames()" class="btn-primary" style="display:inline-flex;align-items:center;gap:8px;padding:8px 18px;font-size:13px;">
+                <button data-action="trigger-scan" class="btn-primary" style="display:inline-flex;align-items:center;gap:8px;padding:8px 18px;font-size:13px;">
                     <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                     <span>Escanear Jogos Agora</span>
                 </button>
-                <button onclick="window.openAddGameModal()" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;font-size:13px;">
+                <button data-action="open-add-game" class="btn-secondary" style="display:inline-flex;align-items:center;gap:6px;padding:8px 14px;font-size:13px;">
                     <span>+ Adicionar Manualmente</span>
                 </button>
             </div>
@@ -385,25 +472,25 @@ function renderJogosRecentes(locations) {
 
     container.innerHTML = locations.map((loc, i) => {
 
-        const initials = (loc.game_name || "?").substring(0, 2).toUpperCase();
+        const rawName = loc.game_name || "Jogo";
+        const initials = rawName.substring(0, 2).toUpperCase();
         const gradClass = `grad-${i % 6}`;
         const appId = (loc.cover_url?.match(/\/apps\/(\d+)\//)?.[1]) || "";
-        const safeGameName = (loc.game_name || "").replace(/'/g, "\\'");
         const avatarHtml = loc.cover_url
-            ? `<img src="${loc.cover_url}" class="game-cover-art game-cover-art-sm" style="width:38px;height:38px;" onerror="window.handleCoverError(this, '${appId}', '${safeGameName}', '${initials}', '${gradClass}')" alt="${loc.game_name}" />`
-            : `<div class="game-avatar ${gradClass}" data-loc-id="${loc.id}" style="width:38px;height:38px;">${initials}</div>`;
+            ? `<img src="${escapeHtml(loc.cover_url)}" class="game-cover-art game-cover-art-sm" style="width:38px;height:38px;" data-cover-fallback="1" data-app-id="${escapeHtml(appId)}" data-game-name="${escapeHtml(rawName)}" data-initials="${escapeHtml(initials)}" data-grad-class="${gradClass}" alt="${escapeHtml(rawName)}" />`
+            : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:38px;height:38px;">${escapeHtml(initials)}</div>`;
 
         const timeSubtext = loc.last_backup_time ? `Backup ${timeAgo(loc.last_backup_time)}` : (loc.platform || "PC");
         const statusBadge = loc.last_backup_time
-            ? `<span class="badge-synced" title="Último backup: ${loc.last_backup_time}">Protegido</span>`
+            ? `<span class="badge-synced" title="Último backup: ${escapeHtml(loc.last_backup_time)}">Protegido</span>`
             : `<span class="badge-synced">Ativo</span>`;
 
         return `
-        <div class="game-item game-card-clickable" onclick="window.openGameDetails('${loc.id}')">
+        <div class="game-item game-card-clickable" data-action="open-game-details" data-loc-id="${escapeHtml(loc.id)}">
             ${avatarHtml}
             <div class="game-info">
-                <p class="game-name">${loc.game_name || "Jogo"}</p>
-                <p class="game-subtext">${loc.monitored_files_count ?? 0} arquivo(s) · ${timeSubtext}</p>
+                <p class="game-name">${escapeHtml(rawName)}</p>
+                <p class="game-subtext">${Number(loc.monitored_files_count ?? 0)} arquivo(s) · ${escapeHtml(timeSubtext)}</p>
             </div>
             ${statusBadge}
         </div>`;
@@ -448,7 +535,7 @@ async function loadJogos() {
         const query = document.getElementById("jogos-search-input")?.value?.trim() || "";
         renderJogosList(query);
     } catch (e) {
-        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar jogos: ${e}</p>`;
+        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar jogos: ${escapeHtml(e)}</p>`;
     }
 }
 
@@ -465,18 +552,18 @@ function renderJogosList(query = "") {
 
     if (filtered.length === 0) {
         if (query) {
-            container.innerHTML = `<p style="font-size:13px;color:#94a3b8;padding:12px 0;">Nenhum jogo encontrado para "${query}".</p>`;
+            container.innerHTML = `<p style="font-size:13px;color:#94a3b8;padding:12px 0;">Nenhum jogo encontrado para "${escapeHtml(query)}".</p>`;
         } else {
             container.innerHTML = `
             <div style="text-align:center;padding:36px 16px;background:rgba(255,255,255,0.03);border:1px dashed #cbd5e1;border-radius:12px;margin-top:8px;">
                 <p style="font-size:14px;font-weight:600;color:#64748b;margin-bottom:6px;">Nenhum jogo detectado nesta máquina</p>
                 <p style="font-size:12.5px;color:#94a3b8;margin-bottom:16px;">Você pode fazer uma varredura automática agora ou adicionar uma pasta de save manualmente.</p>
                 <div style="display:inline-flex;gap:10px;">
-                    <button onclick="window.triggerScanGames()" class="btn-primary" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:8px 14px;">
+                    <button data-action="trigger-scan" class="btn-primary" style="display:inline-flex;align-items:center;gap:6px;font-size:13px;padding:8px 14px;">
                         <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
                         <span>Escanear Jogos Instalados</span>
                     </button>
-                    <button onclick="document.getElementById('btn-open-add-game')?.click()" class="btn-secondary" style="font-size:13px;padding:8px 14px;">
+                    <button data-action="open-add-game" class="btn-secondary" style="font-size:13px;padding:8px 14px;">
                         + Adicionar Pasta
                     </button>
                 </div>
@@ -486,25 +573,25 @@ function renderJogosList(query = "") {
     }
 
     container.innerHTML = filtered.map((loc, i) => {
-        const initials = (loc.game_name || "?").substring(0, 2).toUpperCase();
+        const rawName = loc.game_name || "Jogo Desconhecido";
+        const initials = rawName.substring(0, 2).toUpperCase();
         const gradClass = `grad-${i % 6}`;
         const appId = (loc.cover_url?.match(/\/apps\/(\d+)\//)?.[1]) || "";
-        const safeGameName = (loc.game_name || "").replace(/'/g, "\\'");
         const avatarHtml = loc.cover_url
-            ? `<img src="${loc.cover_url}" class="game-cover-art" onerror="window.handleCoverError(this, '${appId}', '${safeGameName}', '${initials}', '${gradClass}')" alt="${loc.game_name}" />`
-            : `<div class="game-avatar ${gradClass}" data-loc-id="${loc.id}" style="width:44px;height:44px;font-size:14px;">${initials}</div>`;
+            ? `<img src="${escapeHtml(loc.cover_url)}" class="game-cover-art" data-cover-fallback="1" data-app-id="${escapeHtml(appId)}" data-game-name="${escapeHtml(rawName)}" data-initials="${escapeHtml(initials)}" data-grad-class="${gradClass}" alt="${escapeHtml(rawName)}" />`
+            : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:44px;height:44px;font-size:14px;">${escapeHtml(initials)}</div>`;
 
         return `
-        <div class="content-card game-card-clickable" style="display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:14px;" onclick="window.openGameDetails('${loc.id}')">
+        <div class="content-card game-card-clickable" style="display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:14px;" data-action="open-game-details" data-loc-id="${escapeHtml(loc.id)}">
             ${avatarHtml}
             <div class="game-info">
-                <p class="game-name" style="font-size:14px;">${loc.game_name || "Jogo Desconhecido"}</p>
-                <p class="game-subtext game-path-text">${loc.path || ""}</p>
-                <p class="game-subtext">${loc.monitored_files_count ?? 0} arquivo(s) monitorado(s) · Plataforma: ${loc.platform || "Genérica"}${loc.last_backup_time ? ` · Backup ${timeAgo(loc.last_backup_time)}` : ""}</p>
+                <p class="game-name" style="font-size:14px;">${escapeHtml(rawName)}</p>
+                <p class="game-subtext game-path-text">${escapeHtml(loc.path || "")}</p>
+                <p class="game-subtext">${Number(loc.monitored_files_count ?? 0)} arquivo(s) monitorado(s) · Plataforma: ${escapeHtml(loc.platform || "Genérica")}${loc.last_backup_time ? ` · Backup ${escapeHtml(timeAgo(loc.last_backup_time))}` : ""}</p>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
                 <span class="badge-synced">Monitorado</span>
-                <button class="btn-secondary" style="padding:5px 8px;font-size:12px;color:#ef4444;border-color:rgba(239,68,68,0.25);display:inline-flex;align-items:center;" title="Remover jogo do monitoramento" onclick="event.stopPropagation(); window.confirmDeleteGame('${loc.id}', '${safeGameName}')">
+                <button class="btn-secondary" style="padding:5px 8px;font-size:12px;color:#ef4444;border-color:rgba(239,68,68,0.25);display:inline-flex;align-items:center;" title="Remover jogo do monitoramento" data-action="delete-game" data-loc-id="${escapeHtml(loc.id)}" data-game-name="${escapeHtml(rawName)}">
                     <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
                 </button>
             </div>
@@ -774,7 +861,7 @@ async function loadAtividade() {
         populateAtividadeGameFilter();
         renderAtividadeList();
     } catch (e) {
-        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro: ${e}</p>`;
+        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro: ${escapeHtml(e)}</p>`;
     }
 }
 
@@ -786,7 +873,7 @@ function populateAtividadeGameFilter() {
     const uniqueGames = [...new Set(cachedSnapshots.map(s => s.game_name).filter(Boolean))].sort();
 
     filterSelect.innerHTML = `<option value="">Todos os jogos (${cachedSnapshots.length})</option>` +
-        uniqueGames.map(g => `<option value="${g}">${g}</option>`).join("");
+        uniqueGames.map(g => `<option value="${escapeHtml(g)}">${escapeHtml(g)}</option>`).join("");
 
     if (uniqueGames.includes(currentVal)) {
         filterSelect.value = currentVal;
@@ -807,27 +894,38 @@ function renderAtividadeList() {
         return;
     }
 
-    container.innerHTML = filtered.map(s => `
+    container.innerHTML = filtered.map(s => {
+        const rawName = s.game_name || "Arquivo de Save";
+        return `
         <div class="activity-item">
             <div class="dot-indicator"></div>
             <div class="game-info">
-                <p class="game-name">${s.game_name || "Arquivo de Save"}</p>
-                <p class="game-subtext" style="font-family:ui-monospace, monospace;">${s.file_name || s.short_hash || ""}</p>
-                <p class="game-subtext">${s.size_formatted || formatBytes(s.size_bytes)} · Versão ${s.version} · ${timeAgo(s.created_at)}</p>
+                <p class="game-name">${escapeHtml(rawName)}</p>
+                <p class="game-subtext" style="font-family:ui-monospace, monospace;">${escapeHtml(s.file_name || s.short_hash || "")}</p>
+                <p class="game-subtext">${escapeHtml(s.size_formatted || formatBytes(s.size_bytes))} · Versão ${Number(s.version ?? 0)} · ${escapeHtml(timeAgo(s.created_at))}</p>
             </div>
             <div style="display:flex;align-items:center;gap:6px;">
                 <button
-                    onclick="window.handleRestoreSnapshot('${s.id}', '${(s.game_name || "").replace(/'/g, "")}', ${s.version}, 'latest')"
+                    data-action="restore-snapshot"
+                    data-snapshot-id="${escapeHtml(s.id)}"
+                    data-game-name="${escapeHtml(rawName)}"
+                    data-version="${Number(s.version ?? 0)}"
+                    data-target-type="latest"
                     class="btn-restore" title="Restaurar a partir do Último Save (Latest)">
                     Latest
                 </button>
                 <button
-                    onclick="window.handleRestoreSnapshot('${s.id}', '${(s.game_name || "").replace(/'/g, "")}', ${s.version}, 'daily')"
+                    data-action="restore-snapshot"
+                    data-snapshot-id="${escapeHtml(s.id)}"
+                    data-game-name="${escapeHtml(rawName)}"
+                    data-version="${Number(s.version ?? 0)}"
+                    data-target-type="daily"
                     class="btn-secondary" style="font-size:12px;padding:5px 9px;" title="Restaurar a partir do Ponto Diário (Daily)">
                     Daily
                 </button>
             </div>
-        </div>`).join("");
+        </div>`;
+    }).join("");
 }
 
 document.getElementById("atividade-game-filter")?.addEventListener("change", () => {
@@ -892,10 +990,10 @@ async function loadNuvem() {
                     ${getOneDriveIcon(22)}
                     <div>
                         <p style="font-weight:600;font-size:13px;">Microsoft OneDrive detectado no seu PC!</p>
-                        <p style="font-size:11.5px;font-family:ui-monospace, monospace;margin-top:2px;">${oneDriveFolder}</p>
+                        <p style="font-size:11.5px;font-family:ui-monospace, monospace;margin-top:2px;">${escapeHtml(oneDriveFolder)}</p>
                     </div>
                 </div>
-                <button type="button" class="btn-primary" style="font-size:12px;padding:6px 14px;" onclick="window.quickEnableOneDrive('${oneDriveFolder.replace(/\\/g, "\\\\")}')">
+                <button type="button" class="btn-primary" style="font-size:12px;padding:6px 14px;" data-action="quick-enable-onedrive" data-folder-path="${escapeHtml(oneDriveFolder)}">
                     Ativar OneDrive Agora
                 </button>
             </div>
@@ -907,22 +1005,22 @@ async function loadNuvem() {
                     <div style="display:flex;align-items:center;gap:12px;">
                         <div style="width:42px;height:42px;border-radius:10px;background:${iconBg};display:flex;align-items:center;justify-content:center;">${iconHtml}</div>
                         <div>
-                            <p style="font-size:14px;font-weight:600;" class="game-name">${provName}</p>
+                            <p style="font-size:14px;font-weight:600;" class="game-name">${escapeHtml(provName)}</p>
                             <p style="font-size:12px;color:${isConnected ? "#10b981" : "#64748b"};font-weight:500;">
                                 ${isConnected ? "● Sincronização Ativa em Tempo Real" : "○ Sincronização Desativada"}
                             </p>
                         </div>
                     </div>
-                    <button onclick="window.openCloudModal()" class="btn-secondary">Alterar Provedor</button>
+                    <button data-action="open-cloud-modal" class="btn-secondary">Alterar Provedor</button>
                 </div>
                 ${quickOneDriveButton}
                 <div class="cloud-details-footer" style="font-size:12.5px;padding-top:12px;line-height:1.7;">
-                    <p>📂 Diretório de Sincronização: <strong style="font-family:ui-monospace, monospace;font-size:12px;">${cachedCloudConfig.local_sync_path || "Nenhuma pasta configurada"}</strong></p>
-                    <p>🔍 Serviços Detectados no Sistema: <strong>${cachedCloudConfig.detected_folders?.length ?? 0} serviço(s)</strong></p>
+                    <p>📂 Diretório de Sincronização: <strong style="font-family:ui-monospace, monospace;font-size:12px;">${escapeHtml(cachedCloudConfig.local_sync_path || "Nenhuma pasta configurada")}</strong></p>
+                    <p>🔍 Serviços Detectados no Sistema: <strong>${Number(cachedCloudConfig.detected_folders?.length ?? 0)} serviço(s)</strong></p>
                 </div>
             </div>`;
     } catch (e) {
-        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar status da nuvem: ${e}</p>`;
+        container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar status da nuvem: ${escapeHtml(e)}</p>`;
     }
 }
 
@@ -957,19 +1055,18 @@ window.openCloudModal = function() {
         } else {
             listEl.innerHTML = folders.map(f => {
                 const targetFolder = f.savevault_folder || f.sync_folder || f.path || "";
-                const safePath = targetFolder.replace(/\\/g, "\\\\");
                 const provType = f.provider_type || f.provider || "";
                 const identified = identifyCloudProvider(provType, targetFolder, f.name);
                 const icon = identified === "onedrive" ? getOneDriveIcon(22) 
                            : identified === "google_drive" ? getGoogleDriveIcon(20) 
                            : "📁";
                 return `
-                <div class="content-card" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;" onclick="window.selectCloudFolder('${provType || identified}', '${safePath}')">
+                <div class="content-card" style="padding:10px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;" data-action="select-cloud-folder" data-provider="${escapeHtml(provType || identified)}" data-folder-path="${escapeHtml(targetFolder)}">
                     <div style="display:flex;align-items:center;gap:12px;">
                         <span style="display:flex;align-items:center;justify-content:center;width:24px;height:24px;">${icon}</span>
                         <div>
-                            <p style="font-weight:600;font-size:13px;" class="game-name">${f.name || "Nuvem"}</p>
-                            <p class="game-subtext" style="font-size:11.5px;font-family:ui-monospace, monospace;">${targetFolder}</p>
+                            <p style="font-weight:600;font-size:13px;" class="game-name">${escapeHtml(f.name || "Nuvem")}</p>
+                            <p class="game-subtext" style="font-size:11.5px;font-family:ui-monospace, monospace;">${escapeHtml(targetFolder)}</p>
                         </div>
                     </div>
                     <button type="button" class="btn-secondary" style="font-size:11px;padding:4px 10px;">Usar Esta</button>

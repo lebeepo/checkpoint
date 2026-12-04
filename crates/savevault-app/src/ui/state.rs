@@ -1845,40 +1845,46 @@ impl DevUiState {
         let zip_file_name = format!("checkpoint_backup_{}.zip", timestamp);
         let target_zip = downloads_dir.join(&zip_file_name);
 
-        #[cfg(target_os = "windows")]
-        {
-            let output = std::process::Command::new("powershell")
-                .args([
-                    "-NoProfile",
-                    "-NonInteractive",
-                    "-Command",
-                    &format!(
-                        "Compress-Archive -LiteralPath '{}' -DestinationPath '{}' -Force",
-                        backup_dir.display(),
-                        target_zip.display()
-                    ),
-                ])
-                .output()?;
+        let backup_dir_clone = backup_dir.clone();
+        let target_zip_clone = target_zip.clone();
 
-            if !output.status.success() {
-                let err = String::from_utf8_lossy(&output.stderr);
-                anyhow::bail!("Falha ao gerar arquivo ZIP: {}", err);
-            }
-        }
+        tokio::task::spawn_blocking(move || -> anyhow::Result<()> {
+            #[cfg(target_os = "windows")]
+            {
+                // Passa os caminhos via variáveis de ambiente para evitar qualquer
+                // injeção de comando ou quebra com apóstrofos/caracteres especiais.
+                let output = std::process::Command::new("powershell")
+                    .env("CHECKPOINT_ZIP_SRC", &backup_dir_clone)
+                    .env("CHECKPOINT_ZIP_DST", &target_zip_clone)
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "Compress-Archive -LiteralPath $env:CHECKPOINT_ZIP_SRC -DestinationPath $env:CHECKPOINT_ZIP_DST -Force",
+                    ])
+                    .output()?;
 
-        #[cfg(not(target_os = "windows"))]
-        {
-            let output = std::process::Command::new("zip")
-                .args([
-                    "-r",
-                    target_zip.to_str().unwrap(),
-                    backup_dir.to_str().unwrap(),
-                ])
-                .output()?;
-            if !output.status.success() {
-                anyhow::bail!("Falha ao compactar arquivo no Linux/macOS");
+                if !output.status.success() {
+                    let err = String::from_utf8_lossy(&output.stderr);
+                    anyhow::bail!("Falha ao gerar arquivo ZIP: {}", err);
+                }
             }
-        }
+
+            #[cfg(not(target_os = "windows"))]
+            {
+                let output = std::process::Command::new("zip")
+                    .arg("-r")
+                    .arg(&target_zip_clone)
+                    .arg(&backup_dir_clone)
+                    .output()?;
+                if !output.status.success() {
+                    anyhow::bail!("Falha ao compactar arquivo no Linux/macOS");
+                }
+            }
+
+            Ok(())
+        })
+        .await??;
 
         let size = std::fs::metadata(&target_zip).map(|m| m.len()).unwrap_or(0);
         let size_formatted = format_bytes(size);

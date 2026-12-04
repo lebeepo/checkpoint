@@ -13,6 +13,68 @@ use anyhow::Result;
 use savevault_core::models::{Game, SaveLocation, SaveLocationType};
 use uuid::Uuid;
 
+/// Fallback seguro para jogos Steam quando o manifest não mapeou ou está indisponível.
+/// Procura subpastas autênticas de save no diretório de instalação ou em `Steam/userdata`.
+/// NUNCA retorna a pasta raiz de instalação (`steamapps\common\<Game>`) para evitar
+/// monitorar DLLs e assets gigantes (ex: arquivos `.pak` de vários GB).
+fn fallback_steam_save_paths(
+    install_path: Option<&std::path::PathBuf>,
+    app_id: Option<u64>,
+) -> Vec<std::path::PathBuf> {
+    let mut paths = Vec::new();
+    if let Some(install_path) = install_path {
+        for sub in &[
+            "saves",
+            "save",
+            "saved",
+            "savegames",
+            "SaveData",
+            "savedgames",
+        ] {
+            let sub_p = install_path.join(sub);
+            if sub_p.exists() {
+                paths.push(sub_p);
+                break;
+            }
+        }
+    }
+    if paths.is_empty() {
+        if let Some(id) = app_id {
+            let steam_root = std::env::var("ProgramFiles(x86)")
+                .map(|p| std::path::PathBuf::from(p).join("Steam"))
+                .unwrap_or_else(|_| std::path::PathBuf::from(r"C:\Program Files (x86)\Steam"));
+            let userdata = steam_root.join("userdata");
+            if userdata.exists() {
+                if let Ok(entries) = std::fs::read_dir(&userdata) {
+                    for e in entries.flatten() {
+                        let save_folder = e.path().join(id.to_string());
+                        if save_folder.exists() {
+                            let remote_sub = save_folder.join("remote");
+                            if remote_sub.exists() {
+                                paths.push(remote_sub);
+                            } else {
+                                paths.push(save_folder);
+                            }
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    paths
+}
+
+fn infer_location_type(path: &std::path::Path) -> SaveLocationType {
+    if savevault_core::path::is_glob_pattern(&path.to_string_lossy()) {
+        SaveLocationType::Glob
+    } else if path.is_file() || path.extension().is_some() {
+        SaveLocationType::File
+    } else {
+        SaveLocationType::Directory
+    }
+}
+
 /// Resultado de uma operação de discovery.
 #[derive(Debug)]
 pub struct DiscoveryResult {
@@ -116,65 +178,12 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
                             detector.find_save_paths_by_title(&game.name, &ctx)
                         };
 
-                        // Fallback: se o manifest não mapeou, procura subpastas de save no diretório de instalação
-                        // ou no diretório de userdata da Steam. NUNCA adiciona a pasta raiz de instalação
-                        // para evitar monitorar DLLs e arquivos de assets gigantes (ex: .pak de 18GB).
                         if paths.is_empty() {
-                            if let Some(ref install_path) = info.install_path {
-                                for sub in &[
-                                    "saves",
-                                    "save",
-                                    "saved",
-                                    "savegames",
-                                    "SaveData",
-                                    "savedgames",
-                                ] {
-                                    let sub_p = install_path.join(sub);
-                                    if sub_p.exists() {
-                                        paths.push(sub_p);
-                                        break;
-                                    }
-                                }
-                            }
-                            if paths.is_empty() {
-                                if let Some(id) = app_id {
-                                    let steam_root = std::env::var("ProgramFiles(x86)")
-                                        .map(|p| std::path::PathBuf::from(p).join("Steam"))
-                                        .unwrap_or_else(|_| {
-                                            std::path::PathBuf::from(
-                                                r"C:\Program Files (x86)\Steam",
-                                            )
-                                        });
-                                    let userdata = steam_root.join("userdata");
-                                    if userdata.exists() {
-                                        if let Ok(entries) = std::fs::read_dir(&userdata) {
-                                            for e in entries.flatten() {
-                                                let save_folder = e.path().join(id.to_string());
-                                                if save_folder.exists() {
-                                                    let remote_sub = save_folder.join("remote");
-                                                    if remote_sub.exists() {
-                                                        paths.push(remote_sub);
-                                                    } else {
-                                                        paths.push(save_folder);
-                                                    }
-                                                    break;
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
+                            paths = fallback_steam_save_paths(info.install_path.as_ref(), app_id);
                         }
 
                         for path in paths {
-                            let location_type =
-                                if savevault_core::path::is_glob_pattern(&path.to_string_lossy()) {
-                                    SaveLocationType::Glob
-                                } else if path.is_file() || path.extension().is_some() {
-                                    SaveLocationType::File
-                                } else {
-                                    SaveLocationType::Directory
-                                };
+                            let location_type = infer_location_type(&path);
 
                             save_locations.push(SaveLocation {
                                 id: Uuid::new_v4(),
@@ -206,14 +215,7 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
                         }
 
                         for path in paths {
-                            let location_type =
-                                if savevault_core::path::is_glob_pattern(&path.to_string_lossy()) {
-                                    SaveLocationType::Glob
-                                } else if path.is_file() || path.extension().is_some() {
-                                    SaveLocationType::File
-                                } else {
-                                    SaveLocationType::Directory
-                                };
+                            let location_type = infer_location_type(&path);
 
                             save_locations.push(SaveLocation {
                                 id: Uuid::new_v4(),
@@ -232,12 +234,18 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
                         e
                     );
                     for info in &steam_infos {
-                        if let Some(ref install_path) = info.install_path {
+                        let app_id = info
+                            .game
+                            .platform_id
+                            .as_ref()
+                            .and_then(|id| id.parse::<u64>().ok());
+                        for path in fallback_steam_save_paths(info.install_path.as_ref(), app_id) {
+                            let location_type = infer_location_type(&path);
                             save_locations.push(SaveLocation {
                                 id: Uuid::new_v4(),
                                 game_id: info.game.id,
-                                path: install_path.clone(),
-                                location_type: SaveLocationType::Directory,
+                                path,
+                                location_type,
                             });
                         }
                         games.push(info.game.clone());
@@ -255,12 +263,18 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
                 e
             );
             for info in &steam_infos {
-                if let Some(ref install_path) = info.install_path {
+                let app_id = info
+                    .game
+                    .platform_id
+                    .as_ref()
+                    .and_then(|id| id.parse::<u64>().ok());
+                for path in fallback_steam_save_paths(info.install_path.as_ref(), app_id) {
+                    let location_type = infer_location_type(&path);
                     save_locations.push(SaveLocation {
                         id: Uuid::new_v4(),
                         game_id: info.game.id,
-                        path: install_path.clone(),
-                        location_type: SaveLocationType::Directory,
+                        path,
+                        location_type,
                     });
                 }
                 games.push(info.game.clone());

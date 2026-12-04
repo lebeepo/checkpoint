@@ -541,4 +541,25 @@ DOOM:
             }
         }
     }
+
+    #[test]
+    fn test_fallback_steam_never_returns_install_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let install_dir = tmp.path().join("FakeGame");
+        std::fs::create_dir_all(&install_dir).unwrap();
+        std::fs::write(install_dir.join("game.pak"), b"big asset").unwrap();
+
+        // Sem subpasta de save: nunca deve retornar a pasta raiz de instalação
+        let paths = crate::fallback_steam_save_paths(Some(&install_dir), None);
+        assert!(
+            paths.is_empty(),
+            "Fallback offline não deve retornar a pasta raiz de instalação"
+        );
+
+        // Com subpasta autêntica `saves`: deve retornar apenas a subpasta
+        let saves_dir = install_dir.join("saves");
+        std::fs::create_dir_all(&saves_dir).unwrap();
+        let paths_with_saves = crate::fallback_steam_save_paths(Some(&install_dir), None);
+        assert_eq!(paths_with_saves, vec![saves_dir]);
+    }
 }
