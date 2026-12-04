@@ -1,5 +1,5 @@
-//! scan_report.rs — Relatório visual dos jogos e saves detectados pelo SaveVault.
-//! Uso: cargo run --bin scan_report
+//! scan_report.rs — Relatório visual dos jogos e saves detectados pelo checkpoint.
+//! Uso: cargo run -p savevault-app --bin scan_report
 
 use savevault_core::config::Config;
 use savevault_core::models::Confidence;
@@ -10,7 +10,15 @@ use savevault_db::{
 
 fn main() -> anyhow::Result<()> {
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
-    let config_dir = std::path::PathBuf::from(&appdata).join("SaveVault");
+    let checkpoint_dir = std::path::PathBuf::from(&appdata).join("checkpoint");
+    let legacy_dir = std::path::PathBuf::from(&appdata).join("SaveVault");
+    let config_dir = if checkpoint_dir.exists() {
+        checkpoint_dir
+    } else if legacy_dir.exists() {
+        legacy_dir
+    } else {
+        checkpoint_dir
+    };
     let config = Config::load(&config_dir.join("config.toml")).unwrap_or_default();
 
     let db = Database::open(&config.paths.database_path)?;
@@ -21,12 +29,15 @@ fn main() -> anyhow::Result<()> {
 
     println!();
     println!("╔══════════════════════════════════════════════════════════════╗");
-    println!("║           SAVEVAULT v0.4 — RELATORIO DE SCAN STEAM           ║");
+    println!(
+        "║      checkpoint v{} — RELATORIO DE JOGOS DETECTADOS      ║",
+        env!("CARGO_PKG_VERSION")
+    );
     println!("╚══════════════════════════════════════════════════════════════╝");
     println!();
 
     if games.is_empty() {
-        println!("  Nenhum jogo encontrado. Execute 'cargo run --bin savevault' primeiro.");
+        println!("  Nenhum jogo encontrado. Execute 'cargo run -p savevault-app' primeiro.");
         return Ok(());
     }
 

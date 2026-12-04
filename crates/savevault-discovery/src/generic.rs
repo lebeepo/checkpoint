@@ -296,15 +296,35 @@ fn count_save_files_in_dir(dir: &Path) -> (usize, bool) {
             continue;
         }
 
+        let file_name_lower = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("")
+            .to_lowercase();
+
         let ext = path
             .extension()
             .and_then(|e| e.to_str())
             .map(|s| s.to_lowercase())
             .unwrap_or_default();
 
-        if SAVE_EXTENSIONS.contains(&ext.as_str()) {
-            count += 1;
+        // Pastas que contêm executáveis, DLLs ou código-fonte são diretórios de software/dev, não de saves
+        if matches!(
+            ext.as_str(),
+            "exe" | "dll" | "js" | "mjs" | "cjs" | "ts" | "tsx" | "jsx" | "map" | "py" | "rs"
+        ) || file_name_lower == "package.json"
+            || file_name_lower == "cargo.toml"
+            || file_name_lower == "pyproject.toml"
+        {
+            return (0, false);
+        }
 
+        // Ignora arquivos .dat típicos de runtimes Chromium/Electron/Windows (ex: icudtl.dat)
+        if file_name_lower == "icudtl.dat" || file_name_lower.starts_with("ntuser") {
+            continue;
+        }
+
+        if SAVE_EXTENSIONS.contains(&ext.as_str()) {
             // Verifica se o nome do arquivo sugere um slot de save
             let stem = path
                 .file_stem()
@@ -312,16 +332,26 @@ fn count_save_files_in_dir(dir: &Path) -> (usize, bool) {
                 .unwrap_or("")
                 .to_lowercase();
 
-            if stem.contains("save")
+            let file_has_save_hint = stem.contains("save")
                 || stem.contains("slot")
                 || stem.contains("quicksave")
                 || stem.contains("autosave")
+                || stem.contains("profile")
+                || stem.contains("progress")
                 || stem
                     .chars()
                     .last()
                     .map(|c| c.is_ascii_digit())
-                    .unwrap_or(false)
-            {
+                    .unwrap_or(false);
+
+            // Extensão `.dat` é muito genérica fora de pastas de save; exige hint no nome do arquivo ou pasta
+            if ext == "dat" && !file_has_save_hint && score_dir_name(dir) == 0 {
+                continue;
+            }
+
+            count += 1;
+
+            if file_has_save_hint {
                 has_hint = true;
             }
         }
@@ -413,6 +443,22 @@ fn should_skip_dir(path: &Path, root: &Path) -> bool {
         "electron",
         "cursor",
         "code",
+        "programs",
+        "packages",
+        "antigravity",
+        "winget",
+        "mozilla",
+        "bravesoftware",
+        "adobe",
+        "jetbrains",
+        "python",
+        "pip",
+        "npm",
+        "npm-cache",
+        "pnpm",
+        "yarn",
+        "cargo",
+        "rustup",
         "vscode",
     ];
 
@@ -625,5 +671,37 @@ mod tests {
             .collect();
 
         assert!(filtered.is_empty(), "Known install paths should be skipped");
+    }
+
+    #[test]
+    fn find_save_candidates_skips_programs_and_dev_dirs() {
+        let root = tempdir().unwrap();
+
+        // 1. Pasta AppData\Local\Programs com app Electron (icudtl.dat + .exe)
+        let ide_dir = root.path().join("Programs").join("Antigravity IDE");
+        fs::create_dir_all(&ide_dir).unwrap();
+        fs::write(ide_dir.join("icudtl.dat"), b"icu").unwrap();
+        fs::write(ide_dir.join("app.exe"), b"exe").unwrap();
+
+        // 2. Pasta genérica contendo arquivos JS/TS e package.json com .dat
+        let js_dir = root.path().join("SomeTool").join("data");
+        fs::create_dir_all(&js_dir).unwrap();
+        fs::write(js_dir.join("package.json"), b"{}").unwrap();
+        fs::write(js_dir.join("index.js"), b"console.log(1)").unwrap();
+        fs::write(js_dir.join("save1.dat"), b"x").unwrap();
+        fs::write(js_dir.join("save2.dat"), b"y").unwrap();
+
+        // 3. Pasta genérica com .dat genéricos sem hint de save
+        let random_dir = root.path().join("RandomApp").join("store");
+        fs::create_dir_all(&random_dir).unwrap();
+        fs::write(random_dir.join("metadata.dat"), b"x").unwrap();
+        fs::write(random_dir.join("index.dat"), b"y").unwrap();
+
+        let candidates = find_save_candidates(root.path(), 4);
+        assert!(
+            candidates.is_empty(),
+            "Pastas de programas/dev/dat genéricos não devem ser detectadas como jogos: {:?}",
+            candidates.iter().map(|c| &c.path).collect::<Vec<_>>()
+        );
     }
 }
