@@ -2,8 +2,8 @@
 
 <div align="center">
 
-[![CI](https://github.com/pedrojunior01/Savevalt/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrojunior01/Savevalt/actions/workflows/ci.yml)
-[![Release](https://github.com/pedrojunior01/Savevalt/actions/workflows/release.yml/badge.svg)](https://github.com/pedrojunior01/Savevalt/releases)
+[![CI](https://github.com/pedrojunior01/checkpoint/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrojunior01/checkpoint/actions/workflows/ci.yml)
+[![Release](https://github.com/pedrojunior01/checkpoint/actions/workflows/release.yml/badge.svg)](https://github.com/pedrojunior01/checkpoint/releases)
 [![Rust](https://img.shields.io/badge/rust-1.75%2B-orange.svg)](https://www.rust-lang.org)
 [![Tauri](https://img.shields.io/badge/tauri-v2-blue.svg)](https://v2.tauri.app)
 [![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d7.svg)](https://microsoft.com/windows)
@@ -60,7 +60,7 @@ It automatically discovers your installed games and their save folders, monitors
 Clone the repository and build using Cargo:
 
 ```powershell
-git clone https://github.com/pedrojunior01/Savevalt.git checkpoint
+git clone https://github.com/pedrojunior01/checkpoint.git
 cd checkpoint
 ```
 
@@ -93,7 +93,7 @@ cargo run -p savevault-app --no-default-features
 
 ## 🧪 Automated Test Suite
 
-checkpoint features full end-to-end and unit test coverage with over 115 automated tests verifying persistence, concurrency, Win32 path normalization, and synchronization:
+checkpoint features full end-to-end and unit test coverage with over 240 automated tests verifying persistence, concurrency, Win32 path normalization, and synchronization:
 
 ```powershell
 cargo test --workspace

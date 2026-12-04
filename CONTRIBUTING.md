@@ -23,7 +23,7 @@ Please review and adhere to our [Code of Conduct](CODE_OF_CONDUCT.md) in all com
 
 ### Forking and Cloning
 
-1. Fork the repository on GitHub: `https://github.com/pedrojunior01/Savevalt`
+1. Fork the repository on GitHub: `https://github.com/pedrojunior01/checkpoint`
 2. Clone your fork locally:
    ```powershell
    git clone https://github.com/<your-username>/checkpoint.git
@@ -31,7 +31,7 @@ Please review and adhere to our [Code of Conduct](CODE_OF_CONDUCT.md) in all com
    ```
 3. Add the upstream remote:
    ```powershell
-   git remote add upstream https://github.com/pedrojunior01/Savevalt.git
+   git remote add upstream https://github.com/pedrojunior01/checkpoint.git
    ```
 
 ---
@@ -139,7 +139,7 @@ cargo clippy --workspace --all-targets -- -D warnings
    ```powershell
    git push origin feat/your-feature-name
    ```
-3. Open a Pull Request against the `main` branch of `pedrojunior01/Savevalt`.
+3. Open a Pull Request against the `main` branch of `pedrojunior01/checkpoint`.
 4. Fill out the Pull Request template completely, describing the rationale, changes made, and test results.
 5. Participate in code review discussions and address any requested changes.
 
@@ -147,7 +147,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 ## 💬 Community & Help
 
-If you have questions, ideas, or need guidance on implementation details, feel free to open a [GitHub Discussion](https://github.com/pedrojunior01/Savevalt/discussions) or create an issue.
+If you have questions, ideas, or need guidance on implementation details, feel free to open a [GitHub Discussion](https://github.com/pedrojunior01/checkpoint/discussions) or create an issue.
 
 Thank you for helping make **checkpoint** the best game save companion on Windows! 🚀
 

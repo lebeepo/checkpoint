@@ -2,9 +2,9 @@
 ; Gera o instalador standalone checkpoint-setup.exe para Windows
 
 #define MyAppName "checkpoint"
-#define MyAppVersion "0.9.0"
+#define MyAppVersion "0.9.1"
 #define MyAppPublisher "checkpoint"
-#define MyAppURL "https://github.com/pedrojunior01/Savevalt"
+#define MyAppURL "https://github.com/pedrojunior01/checkpoint"
 #define MyAppExeName "checkpoint.exe"
 
 [Setup]

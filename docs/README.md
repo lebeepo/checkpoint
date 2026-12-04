@@ -64,7 +64,7 @@ checkpoint/
 
 ### 1. Clonar o repositório
 ```powershell
-git clone https://github.com/pedrojunior01/Savevalt.git checkpoint
+git clone https://github.com/pedrojunior01/checkpoint.git
 cd checkpoint
 ```
 

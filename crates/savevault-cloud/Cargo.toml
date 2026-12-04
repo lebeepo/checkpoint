@@ -4,7 +4,6 @@ version.workspace = true
 edition.workspace = true
 
 [dependencies]
-savevault-core = { path = "../savevault-core" }
 tokio = { workspace = true }
 anyhow = { workspace = true }
 tracing = { workspace = true }
@@ -15,7 +14,6 @@ async-trait = "0.1"
 keyring = { workspace = true }
 uuid = { workspace = true }
 thiserror = { workspace = true }
-chrono = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

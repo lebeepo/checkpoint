@@ -2,9 +2,14 @@
 # Uso: powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1
 
 $ErrorActionPreference = "Stop"
-$Version = "0.9.1"
-$DistName = "checkpoint-v" + $Version + "-windows-x64"
 $RootDir = Split-Path -Parent $PSScriptRoot
+$CargoToml = Get-Content (Join-Path $RootDir "Cargo.toml") -Raw
+if ($CargoToml -match '(?ms)\[workspace\.package\].*?version\s*=\s*"([^"]+)"') {
+    $Version = $Matches[1]
+} else {
+    Write-Error "Nao foi possivel extrair a versao de Cargo.toml."
+}
+$DistName = "checkpoint-v" + $Version + "-windows-x64"
 $DistDir = Join-Path $RootDir "dist"
 $StagingDir = Join-Path $DistDir $DistName
 $ZipPath = Join-Path $DistDir ($DistName + ".zip")
@@ -43,6 +48,7 @@ Write-Host "  Encontrado (mais recente): $ExePath ($ExeLen bytes, modificado em 
 # Sincroniza target\release para garantir que execucoes diretas usem o binario novo
 $TargetExe = Join-Path $RootDir "target\release\checkpoint.exe"
 if ($ExePath -ne $TargetExe) {
+    New-Item -ItemType Directory -Path (Split-Path -Parent $TargetExe) -Force | Out-Null
     Copy-Item $ExePath $TargetExe -Force
     Write-Host "  Sincronizado para $TargetExe" -ForegroundColor Cyan
 }
