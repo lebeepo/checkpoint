@@ -99,22 +99,22 @@
         <!-- Status banner -->
         <div class="status-header">
           <div class="status-left">
-            <div class="status-icon-circle">
+            <div id="status-icon-circle" class="status-icon-circle">
               <svg style="width:18px;height:18px;" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
             </div>
             <div>
-              <h1 class="status-title">Tudo certo</h1>
-              <p id="status-text" class="status-subtitle">Seus saves estão protegidos e sincronizados.</p>
+              <h1 id="status-title" class="status-title">Verificando status...</h1>
+              <p id="status-text" class="status-subtitle">Carregando seus jogos e backups...</p>
             </div>
           </div>
           <div class="status-actions">
             <!-- Dynamic Cloud Badge -->
             <div id="cloud-status-badge" class="cloud-badge" style="cursor:pointer;" title="Clique para gerenciar a nuvem">
               <span id="cloud-badge-icon"><svg style="width:16px;height:16px;flex-shrink:0;vertical-align:middle;" viewBox="0 0 24 24" fill="none"><path d="M4.5 20l4.5-8 4.5 8H4.5z" fill="#34A853"/><path d="M12 4l4.5 8H7.5L12 4z" fill="#4285F4"/><path d="M16.5 4l4.5 8-4.5 8-4.5-8 4.5-8z" fill="#FBBC04"/></svg></span>
-              <span id="cloud-badge-text">Google Drive</span>
+              <span id="cloud-badge-text">Nuvem</span>
             </div>
             <button id="btn-reconcile" class="btn-primary">
-              Sincronizar Agora
+              Verificar e Sincronizar
             </button>
           </div>
         </div>
@@ -127,11 +127,11 @@
           </div>
           <div class="kpi-card">
             <span id="kpi-saves" class="kpi-value">0</span>
-            <span class="kpi-label">saves sincronizados</span>
+            <span id="kpi-saves-label" class="kpi-label">arquivos protegidos</span>
           </div>
           <div class="kpi-card">
             <span class="kpi-label">Último backup</span>
-            <span id="kpi-time" class="kpi-value" style="font-size: 18px; margin-top: 8px;">--:--</span>
+            <span id="kpi-time" class="kpi-value" style="font-size: 18px; margin-top: 8px;">—</span>
           </div>
         </div>
 
@@ -189,8 +189,8 @@
       <div id="tab-atividade" class="tab-content hidden">
         <div class="section-header">
           <div>
-            <h2 class="section-title">Histórico de Snapshots</h2>
-            <span class="section-subtitle">Pontos de restauração protegidos em duas camadas</span>
+            <h2 class="section-title">Histórico de Backups</h2>
+            <span class="section-subtitle">Versões salvas e prontas para restauração segura</span>
           </div>
           <select id="atividade-game-filter" class="config-select" style="max-width: 200px; padding: 6px 10px; font-size: 12px;">
             <option value="">Todos os jogos</option>
@@ -407,8 +407,9 @@
           <p id="modal-details-backup" style="font-size:14px;font-weight:600;margin-top:2px;color:var(--text-primary, #f1f5f9);">—</p>
         </div>
       </div>
-      <div>
-        <button id="btn-details-open-folder" class="btn-secondary" style="width:100%;">Abrir Pasta no Windows Explorer</button>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+        <button id="btn-details-backup-now" class="btn-primary" style="width:100%;">Fazer Backup Agora</button>
+        <button id="btn-details-open-folder" class="btn-secondary" style="width:100%;">Abrir Pasta no Explorer</button>
       </div>
       <div style="border-top:1px solid rgba(148,163,184,0.15);padding-top:12px;margin-top:6px;">
         <span class="config-label" style="display:block;margin-bottom:8px;">Opções de Restauração Segura</span>

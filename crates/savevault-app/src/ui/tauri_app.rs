@@ -261,8 +261,34 @@ pub async fn trigger_reconcile(state: State<'_, Arc<DevUiState>>) -> Result<Stri
     state
         .trigger_reconcile()
         .await
-        .map(|r| format!("{} arquivo(s) modificado(s)", r.files_changed))
+        .map(|r| {
+            if r.files_changed == 0 {
+                "Tudo atualizado! Nenhuma alteração nova encontrada.".to_string()
+            } else {
+                format!(
+                    "{} arquivo(s) atualizado(s) e protegido(s).",
+                    r.files_changed
+                )
+            }
+        })
         .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn backup_game_now(
+    state: State<'_, Arc<DevUiState>>,
+    location_id: String,
+) -> Result<String, String> {
+    let _id = Uuid::parse_str(&location_id).map_err(|e| e.to_string())?;
+    let report = state.trigger_reconcile().await.map_err(|e| e.to_string())?;
+    if report.files_changed == 0 {
+        Ok("Todos os saves deste jogo já estão atualizados!".to_string())
+    } else {
+        Ok(format!(
+            "Backup concluído! {} arquivo(s) atualizado(s).",
+            report.files_changed
+        ))
+    }
 }
 
 #[derive(serde::Serialize)]
@@ -409,6 +435,7 @@ pub fn run_tauri_app(state: Arc<DevUiState>) -> anyhow::Result<()> {
             get_safety_backups,
             get_reconciliation_status,
             trigger_reconcile,
+            backup_game_now,
             scan_games,
             clean_unrecognized_games,
             remove_game_location,

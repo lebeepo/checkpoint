@@ -197,7 +197,7 @@ function showConfirmDialog(title, message) {
 
 function initTheme() {
     const saved = localStorage.getItem("checkpoint_theme");
-    const isDark = saved === "dark";
+    const isDark = saved !== "light";
     setTheme(isDark);
 }
 
@@ -455,14 +455,26 @@ async function loadInicio() {
         console.error("Erro ao carregar jogos recentes:", e);
     }
 
+    await updateCloudBadge();
+
     try {
         const data = await invoke("get_dashboard_status");
 
         const elGames = document.getElementById("kpi-games");
         const elSaves = document.getElementById("kpi-saves");
+        const elSavesLabel = document.getElementById("kpi-saves-label");
         const elTime = document.getElementById("kpi-time");
-        if (elGames) elGames.textContent = data.save_locations_count ?? 0;
-        if (elSaves) elSaves.textContent = data.snapshots_count ?? 0;
+        const totalGames = data.save_locations_count ?? 0;
+        const totalFiles = data.snapshots_count ?? 0;
+        const pendingSync = data.sync_pending_count ?? 0;
+
+        if (elGames) elGames.textContent = totalGames;
+        if (elSaves) elSaves.textContent = totalFiles;
+        if (elSavesLabel) {
+            elSavesLabel.textContent = pendingSync > 0
+                ? `arquivos (${pendingSync} pendentes)`
+                : "arquivos protegidos";
+        }
         if (elTime) {
             if (data.last_reconciliation_time) {
                 elTime.textContent = formatHour(data.last_reconciliation_time);
@@ -473,17 +485,38 @@ async function loadInicio() {
             }
         }
 
+        const bannerTitle = document.getElementById("status-title");
         const bannerText = document.getElementById("status-text");
-        if (data.sync_pending_count > 0) {
-            if (bannerText) bannerText.textContent = `${data.sync_pending_count} item(s) aguardando sincronização...`;
+        const bannerIcon = document.getElementById("status-icon-circle");
+        const cloudEnabled = Boolean(cachedCloudConfig?.enabled);
+        const cloudId = identifyCloudProvider(cachedCloudConfig?.provider, cachedCloudConfig?.local_sync_path);
+        const cloudLabel = cloudId === "google_drive" ? "Google Drive"
+                         : cloudId === "onedrive" ? "Microsoft OneDrive"
+                         : "sua pasta na nuvem";
+
+        if (bannerIcon) {
+            bannerIcon.classList.remove("status-warn", "status-syncing", "status-idle");
+        }
+
+        if (totalGames === 0) {
+            if (bannerTitle) bannerTitle.textContent = "Nenhum jogo monitorado";
+            if (bannerText) bannerText.textContent = "Clique em Buscar Jogos abaixo para detectar seus saves automaticamente.";
+            if (bannerIcon) bannerIcon.classList.add("status-idle");
+        } else if (!cloudEnabled) {
+            if (bannerTitle) bannerTitle.textContent = "Protegido localmente";
+            if (bannerText) bannerText.textContent = "Seus saves estão seguros neste PC. Conecte o Google Drive ou OneDrive na aba Nuvem para cópia remota.";
+            if (bannerIcon) bannerIcon.classList.add("status-warn");
+        } else if (pendingSync > 0) {
+            if (bannerTitle) bannerTitle.textContent = "Sincronizando com a nuvem...";
+            if (bannerText) bannerText.textContent = `${pendingSync} arquivo(s) aguardando envio para ${cloudLabel}.`;
+            if (bannerIcon) bannerIcon.classList.add("status-syncing");
         } else {
-            if (bannerText) bannerText.textContent = "Seus saves estão protegidos e sincronizados.";
+            if (bannerTitle) bannerTitle.textContent = "Tudo protegido";
+            if (bannerText) bannerText.textContent = `Seus saves estão seguros neste PC e sincronizados com ${cloudLabel}.`;
         }
     } catch (e) {
         console.error("Erro ao carregar dashboard:", e);
     }
-
-    updateCloudBadge();
 }
 
 function renderJogosRecentes(locations) {
@@ -517,8 +550,8 @@ function renderJogosRecentes(locations) {
         const gradClass = `grad-${i % 6}`;
         const appId = (loc.cover_url?.match(/\/apps\/(\d+)\//)?.[1]) || "";
         const avatarHtml = loc.cover_url
-            ? `<img src="${escapeHtml(loc.cover_url)}" class="game-cover-art game-cover-art-sm" style="width:38px;height:38px;" data-cover-fallback="1" data-app-id="${escapeHtml(appId)}" data-game-name="${escapeHtml(rawName)}" data-initials="${escapeHtml(initials)}" data-grad-class="${gradClass}" alt="${escapeHtml(rawName)}" />`
-            : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:38px;height:38px;">${escapeHtml(initials)}</div>`;
+            ? `<img src="${escapeHtml(loc.cover_url)}" class="game-cover-art game-cover-art-sm" data-cover-fallback="1" data-app-id="${escapeHtml(appId)}" data-game-name="${escapeHtml(rawName)}" data-initials="${escapeHtml(initials)}" data-grad-class="${gradClass}" alt="${escapeHtml(rawName)}" />`
+            : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:40px;height:40px;">${escapeHtml(initials)}</div>`;
 
         const timeSubtext = loc.last_backup_time ? `Backup ${timeAgo(loc.last_backup_time)}` : (loc.platform || "PC");
         const statusBadge = loc.last_backup_time
@@ -766,6 +799,28 @@ window.openGameDetails = function(locationId) {
             invoke("open_folder", { path: loc.path }).catch(err => {
                 showToast(`Erro ao abrir pasta: ${err}`, "error");
             });
+        };
+    }
+
+    const backupNowBtn = document.getElementById("btn-details-backup-now");
+    if (backupNowBtn) {
+        backupNowBtn.disabled = false;
+        backupNowBtn.textContent = "Fazer Backup Agora";
+        backupNowBtn.onclick = async () => {
+            backupNowBtn.disabled = true;
+            backupNowBtn.textContent = "Fazendo backup...";
+            try {
+                const msg = await invoke("backup_game_now", { locationId: loc.id });
+                showToast(msg, "success");
+                await loadJogos();
+                await loadInicio();
+                if (backupEl) backupEl.textContent = "agora mesmo";
+            } catch (err) {
+                showToast(`Erro ao fazer backup: ${err}`, "error");
+            } finally {
+                backupNowBtn.disabled = false;
+                backupNowBtn.textContent = "Fazer Backup Agora";
+            }
         };
     }
 
