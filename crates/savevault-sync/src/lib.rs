@@ -496,14 +496,14 @@ impl<P: CloudProvider> SyncEngine<P> {
         use savevault_db::repositories::{FilesRepo, GamesRepo, SaveLocationsRepo};
 
         let files_repo = FilesRepo::new(conn);
-        let (filename_owned, save_location_id) = match files_repo.find_by_id(file_id)? {
+        let (filename_owned, save_location_id, file_path) = match files_repo.find_by_id(file_id)? {
             Some(entry) => {
                 let name = entry
                     .path
                     .file_name()
                     .map(|n| n.to_string_lossy().to_string())
                     .unwrap_or_else(|| format!("backup_{}.dat", file_id.as_simple()));
-                (name, entry.save_location_id)
+                (name, entry.save_location_id, entry.path)
             }
             None => {
                 return Err(anyhow!(
@@ -513,21 +513,34 @@ impl<P: CloudProvider> SyncEngine<P> {
             }
         };
 
-        let game_name = {
+        let (game_name, location_root) = {
             let loc_repo = SaveLocationsRepo::new(conn);
             let games_repo = GamesRepo::new(conn);
             if let Ok(Some(loc)) = loc_repo.find_by_id(save_location_id) {
-                if let Ok(Some(game)) = games_repo.find_by_id(loc.game_id) {
-                    game.name
-                } else {
-                    "Desconhecido".to_string()
-                }
+                let gname = games_repo
+                    .find_by_id(loc.game_id)
+                    .ok()
+                    .flatten()
+                    .map(|g| g.name)
+                    .unwrap_or_else(|| "Desconhecido".to_string());
+                (gname, Some(loc.path))
             } else {
-                "Desconhecido".to_string()
+                ("Desconhecido".to_string(), None)
             }
         };
 
         let safe_game_name = savevault_backup::snapshot::sanitize_name(&game_name);
+        let rel_path = savevault_backup::snapshot::compute_relative_save_path(
+            &file_path,
+            location_root.as_deref(),
+        )
+        .unwrap_or_else(|_| PathBuf::from(&filename_owned));
+
+        let candidate_rel_latest = self
+            .backup_root
+            .join(&safe_game_name)
+            .join("latest")
+            .join(&rel_path);
 
         let candidate_latest = self
             .backup_root
@@ -553,7 +566,9 @@ impl<P: CloudProvider> SyncEngine<P> {
             .join("latest")
             .join(&filename_owned);
 
-        let local_path = if candidate_versioned.exists() {
+        let local_path = if candidate_rel_latest.exists() {
+            candidate_rel_latest
+        } else if candidate_versioned.exists() {
             candidate_versioned
         } else if candidate_latest.exists() {
             candidate_latest
@@ -562,7 +577,7 @@ impl<P: CloudProvider> SyncEngine<P> {
         } else if legacy_latest.exists() {
             legacy_latest
         } else {
-            candidate_latest
+            candidate_rel_latest
         };
 
         Ok((local_path, filename_owned, save_location_id))

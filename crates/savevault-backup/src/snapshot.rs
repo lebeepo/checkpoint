@@ -23,9 +23,7 @@ impl SnapshotManager {
     }
 
     /// Cria um snapshot do arquivo de save, retornando o Backup criado.
-    /// Nunca sobrescreve versões anteriores.
-    ///
-    /// Estrutura: `backup_root/file_id/v{version}/filename`
+    /// Para compatibilidade, delega para `create_snapshot_in_location` sem raiz de localização.
     pub async fn create_snapshot(
         &self,
         file_id: Uuid,
@@ -33,23 +31,39 @@ impl SnapshotManager {
         source_path: &Path,
         next_version: u32,
     ) -> Result<Backup> {
-        let filename = source_path
-            .file_name()
-            .ok_or_else(|| anyhow::anyhow!("Caminho inválido: sem nome de arquivo"))?;
+        self.create_snapshot_in_location(file_id, game_name, source_path, None, next_version)
+            .await
+    }
 
+    /// Cria um snapshot preservando a subpasta relativa dentro de `location_root`
+    /// (ex: `ManualSave-14/sav.dat` → `backup_root/<game>/latest/ManualSave-14/sav.dat`),
+    /// impedindo que múltiplos slots com o mesmo nome de arquivo se sobrescrevam.
+    pub async fn create_snapshot_in_location(
+        &self,
+        file_id: Uuid,
+        game_name: &str,
+        source_path: &Path,
+        location_root: Option<&Path>,
+        next_version: u32,
+    ) -> Result<Backup> {
+        let rel_path = compute_relative_save_path(source_path, location_root)?;
         let safe_game_name = sanitize_name(game_name);
 
         let version_dir = self.backup_root.join(&safe_game_name).join("latest");
-
         let daily_dir = self.backup_root.join(&safe_game_name).join("daily");
 
-        tokio::fs::create_dir_all(&version_dir).await?;
-        tokio::fs::create_dir_all(&daily_dir).await?;
+        let dest = version_dir.join(&rel_path);
+        let dest_daily = daily_dir.join(&rel_path);
 
-        let dest = version_dir.join(filename);
+        if let Some(parent) = dest.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+        if let Some(parent) = dest_daily.parent() {
+            tokio::fs::create_dir_all(parent).await?;
+        }
+
         tokio::fs::copy(source_path, &dest).await?;
 
-        let dest_daily = daily_dir.join(filename);
         let mut update_daily = true;
         if dest_daily.exists() {
             if let Ok(meta) = tokio::fs::metadata(&dest_daily).await {
@@ -215,4 +229,112 @@ impl SnapshotManager {
 /// Sanitiza o nome do jogo para ser um nome de diretório válido em todos os sistemas operacionais.
 pub fn sanitize_name(name: &str) -> String {
     name.replace(&['\\', '/', ':', '*', '?', '"', '<', '>', '|'][..], "_")
+}
+
+/// Calcula o caminho relativo seguro de `source_path` dentro de `location_root`,
+/// preservando subpastas de slots de save (ex: `ManualSave-14\sav.dat`).
+///
+/// - Compara prefixos de forma case-insensitive (compatível com caminhos Windows).
+/// - Se `location_root` for `None`, igual ao próprio arquivo, ou não for ancestral
+///   de `source_path`, retorna apenas o `file_name()`.
+/// - Rejeita componentes inseguros (`..`, prefixos de drive) garantindo que o resultado
+///   nunca escape do diretório de backup.
+pub fn compute_relative_save_path(
+    source_path: &Path,
+    location_root: Option<&Path>,
+) -> Result<PathBuf> {
+    let filename = source_path
+        .file_name()
+        .ok_or_else(|| anyhow::anyhow!("Caminho inválido: sem nome de arquivo"))?;
+
+    let Some(root) = location_root else {
+        return Ok(PathBuf::from(filename));
+    };
+
+    let src_comps: Vec<std::path::Component<'_>> = source_path.components().collect();
+    let root_comps: Vec<std::path::Component<'_>> = root.components().collect();
+
+    if root_comps.is_empty() || src_comps.len() <= root_comps.len() {
+        return Ok(PathBuf::from(filename));
+    }
+
+    let prefix_matches = root_comps.iter().zip(src_comps.iter()).all(|(a, b)| {
+        a.as_os_str().to_string_lossy().to_lowercase()
+            == b.as_os_str().to_string_lossy().to_lowercase()
+    });
+
+    if !prefix_matches {
+        return Ok(PathBuf::from(filename));
+    }
+
+    let mut rel = PathBuf::new();
+    for comp in &src_comps[root_comps.len()..] {
+        match comp {
+            std::path::Component::Normal(part) => rel.push(part),
+            _ => return Ok(PathBuf::from(filename)),
+        }
+    }
+
+    if rel.as_os_str().is_empty() {
+        Ok(PathBuf::from(filename))
+    } else {
+        Ok(rel)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tempfile::tempdir;
+
+    #[tokio::test]
+    async fn multi_slot_subfolders_do_not_overwrite_each_other() {
+        let tmp = tempdir().unwrap();
+        let game_root = tmp.path().join("Cyberpunk 2077");
+        let slot_a = game_root.join("AutoSave-0");
+        let slot_b = game_root.join("ManualSave-14");
+        let backup_root = tmp.path().join("backups");
+
+        std::fs::create_dir_all(&slot_a).unwrap();
+        std::fs::create_dir_all(&slot_b).unwrap();
+
+        let file_a = slot_a.join("sav.dat");
+        let file_b = slot_b.join("sav.dat");
+        std::fs::write(&file_a, b"SLOT_A_DATA").unwrap();
+        std::fs::write(&file_b, b"SLOT_B_DATA").unwrap();
+
+        let mgr = SnapshotManager::new(backup_root.clone(), 10);
+        mgr.create_snapshot_in_location(
+            Uuid::new_v4(),
+            "Cyberpunk 2077",
+            &file_a,
+            Some(&game_root),
+            1,
+        )
+        .await
+        .unwrap();
+        mgr.create_snapshot_in_location(
+            Uuid::new_v4(),
+            "Cyberpunk 2077",
+            &file_b,
+            Some(&game_root),
+            1,
+        )
+        .await
+        .unwrap();
+
+        let latest_a = backup_root
+            .join("Cyberpunk 2077")
+            .join("latest")
+            .join("AutoSave-0")
+            .join("sav.dat");
+        let latest_b = backup_root
+            .join("Cyberpunk 2077")
+            .join("latest")
+            .join("ManualSave-14")
+            .join("sav.dat");
+
+        assert_eq!(std::fs::read(&latest_a).unwrap(), b"SLOT_A_DATA");
+        assert_eq!(std::fs::read(&latest_b).unwrap(), b"SLOT_B_DATA");
+    }
 }

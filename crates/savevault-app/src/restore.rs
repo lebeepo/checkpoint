@@ -350,7 +350,24 @@ pub fn resolve_snapshot_source_path(
     let safe_game_name = savevault_backup::snapshot::sanitize_name(&metadata.game.name);
     let ver = metadata.backup.version;
 
+    // Caminho relativo preservando subpastas de slots (ex: ManualSave-14\sav.dat)
+    let rel_path = savevault_backup::snapshot::compute_relative_save_path(
+        &metadata.file_entry.path,
+        Some(&metadata.save_location.path),
+    )
+    .unwrap_or_else(|_| PathBuf::from(filename));
+
     let mut candidates: Vec<PathBuf> = Vec::new();
+
+    let daily_rel_candidate = backup_root
+        .join(&safe_game_name)
+        .join("daily")
+        .join(&rel_path);
+
+    let latest_rel_candidate = backup_root
+        .join(&safe_game_name)
+        .join("latest")
+        .join(&rel_path);
 
     let daily_candidate = backup_root
         .join(&safe_game_name)
@@ -364,8 +381,10 @@ pub fn resolve_snapshot_source_path(
 
     // Se o usuário solicitou especificamente a versão diária ("daily"), prioriza daily
     if target_type == Some("daily") {
+        candidates.push(daily_rel_candidate.clone());
         candidates.push(daily_candidate.clone());
     } else if target_type == Some("latest") {
+        candidates.push(latest_rel_candidate.clone());
         candidates.push(latest_candidate.clone());
     }
 
@@ -383,23 +402,27 @@ pub fn resolve_snapshot_source_path(
         .join(format!("v{}_{}", ver, filename));
     candidates.push(id_hierarchical);
 
-    // 3. Candidato com pasta de versão no nome do jogo
+    // 3. Candidatos preservando subpasta relativa (`latest` e `daily`)
+    candidates.push(latest_rel_candidate);
+    candidates.push(daily_rel_candidate);
+
+    // 4. Candidato com pasta de versão no nome do jogo
     let ver_folder = backup_root
         .join(&safe_game_name)
         .join(format!("v{}", ver))
         .join(filename);
     candidates.push(ver_folder);
 
-    // 4. Candidato com arquivo prefixado por versão
+    // 5. Candidato com arquivo prefixado por versão
     let ver_prefixed = backup_root
         .join(&safe_game_name)
         .join(format!("v{}_{}", ver, filename));
     candidates.push(ver_prefixed);
 
-    // 5. Candidato `latest`
+    // 6. Candidato legado plano `latest`
     candidates.push(latest_candidate);
 
-    // 6. Candidato `daily`
+    // 7. Candidato legado plano `daily`
     candidates.push(daily_candidate);
 
     // 7. Candidatos legados SaveVault/Steam ou SaveVault/Other

@@ -901,7 +901,7 @@ impl DevUiState {
         let conn = self.db.lock().await;
         let mut stmt = conn.prepare(
             "SELECT b.id, b.file_id, b.version, b.created_at, b.sync_status,
-                    f.path, f.hash, f.size_bytes, g.name
+                    f.path, f.hash, f.size_bytes, g.name, sl.path
              FROM backups b
              JOIN files f ON b.file_id = f.id
              JOIN save_locations sl ON f.save_location_id = sl.id
@@ -919,6 +919,7 @@ impl DevUiState {
             let hash: String = row.get(6)?;
             let size_bytes: i64 = row.get(7)?;
             let game_name: String = row.get(8)?;
+            let location_path: String = row.get(9)?;
 
             Ok((
                 b_id,
@@ -930,6 +931,7 @@ impl DevUiState {
                 hash,
                 size_bytes,
                 game_name,
+                location_path,
             ))
         })?;
 
@@ -945,22 +947,38 @@ impl DevUiState {
                 hash,
                 size_bytes,
                 game_name,
+                location_path,
             ) = r?;
             let snapshot_id = Uuid::parse_str(&b_id).unwrap_or_default();
             let file_id = Uuid::parse_str(&f_id).unwrap_or_default();
 
             let file_p = PathBuf::from(&file_path);
-            let file_name = file_p
+            let loc_p = PathBuf::from(&location_path);
+            let flat_name = file_p
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_else(|| file_path.clone());
+            let rel_path =
+                savevault_backup::snapshot::compute_relative_save_path(&file_p, Some(&loc_p))
+                    .unwrap_or_else(|_| PathBuf::from(&flat_name));
+            let file_name = rel_path.to_string_lossy().to_string();
 
             let safe_game_name = savevault_backup::snapshot::sanitize_name(&game_name);
-            let physical_p = self
+            let rel_physical = self
                 .get_backup_root()
                 .join(&safe_game_name)
                 .join("latest")
-                .join(&file_name);
+                .join(&rel_path);
+            let flat_physical = self
+                .get_backup_root()
+                .join(&safe_game_name)
+                .join("latest")
+                .join(&flat_name);
+            let physical_p = if rel_physical.exists() || !flat_physical.exists() {
+                rel_physical
+            } else {
+                flat_physical
+            };
             let physical_exists = physical_p.exists();
 
             let short_hash = if hash.len() > 12 {

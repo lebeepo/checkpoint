@@ -105,14 +105,23 @@ pub fn persist_snapshot_and_sync(
 }
 
 pub fn get_game_name(conn: &Connection, save_location_id: Uuid) -> Result<String> {
+    Ok(get_game_and_location(conn, save_location_id)?.0)
+}
+
+pub fn get_game_and_location(
+    conn: &Connection,
+    save_location_id: Uuid,
+) -> Result<(String, Option<std::path::PathBuf>)> {
     let loc_repo = savevault_db::repositories::SaveLocationsRepo::new(conn);
     let games_repo = savevault_db::repositories::GamesRepo::new(conn);
     if let Some(loc) = loc_repo.find_by_id(save_location_id)? {
-        if let Some(game) = games_repo.find_by_id(loc.game_id)? {
-            return Ok(game.name);
-        }
+        let game_name = games_repo
+            .find_by_id(loc.game_id)?
+            .map(|g| g.name)
+            .unwrap_or_else(|| "Desconhecido".to_string());
+        return Ok((game_name, Some(loc.path)));
     }
-    Ok("Desconhecido".to_string())
+    Ok(("Desconhecido".to_string(), None))
 }
 
 /// Processa um único `StableFileEvent`, garantindo o ciclo completo:
@@ -158,12 +167,18 @@ pub async fn handle_stable_event(
         None => return Ok(None),
     };
 
-    let game_name =
-        get_game_name(conn, event.save_location_id).unwrap_or_else(|_| "Desconhecido".to_string());
+    let (game_name, location_path) = get_game_and_location(conn, event.save_location_id)
+        .unwrap_or_else(|_| ("Desconhecido".to_string(), None));
 
     let snapshot_manager = SnapshotManager::new(backup_root.to_path_buf(), max_versions);
     let backup = snapshot_manager
-        .create_snapshot(file_id, &game_name, &event.path, next_version)
+        .create_snapshot_in_location(
+            file_id,
+            &game_name,
+            &event.path,
+            location_path.as_deref(),
+            next_version,
+        )
         .await?;
 
     let (item, pruned_backups) =
@@ -219,14 +234,14 @@ pub async fn process_file(
         }
     };
 
-    let (file_id, next_version, game_name) = {
+    let (file_id, next_version, game_name, location_path) = {
         let conn = db.lock().await;
         let pair = check_existing_and_next_version(&conn, &event.path, &hash)?;
         match pair {
             Some((fid, ver)) => {
-                let gname = get_game_name(&conn, event.save_location_id)
-                    .unwrap_or_else(|_| "Desconhecido".to_string());
-                (fid, ver, gname)
+                let (gname, loc_path) = get_game_and_location(&conn, event.save_location_id)
+                    .unwrap_or_else(|_| ("Desconhecido".to_string(), None));
+                (fid, ver, gname, loc_path)
             }
             None => return Ok(None),
         }
@@ -234,7 +249,13 @@ pub async fn process_file(
 
     let snapshot_manager = SnapshotManager::new(backup_root.to_path_buf(), max_versions);
     let backup = snapshot_manager
-        .create_snapshot(file_id, &game_name, &event.path, next_version)
+        .create_snapshot_in_location(
+            file_id,
+            &game_name,
+            &event.path,
+            location_path.as_deref(),
+            next_version,
+        )
         .await?;
 
     let (item, pruned_backups) = {
