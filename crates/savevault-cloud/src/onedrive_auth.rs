@@ -22,9 +22,9 @@ use tokio::sync::RwLock;
 use tracing::{debug, info};
 
 use crate::auth::{
-    extract_query_param, get_keyring_password, open_url_windows, percent_decode,
-    urlencoding_simple, AUTH_CONNECT_TIMEOUT, AUTH_REQUEST_TIMEOUT, KEYRING_SERVICE,
-    LEGACY_KEYRING_SERVICE,
+    extract_query_param, generate_pkce_s256, get_keyring_password, open_url_windows,
+    percent_decode, urlencoding_simple, AUTH_CONNECT_TIMEOUT, AUTH_REQUEST_TIMEOUT,
+    KEYRING_SERVICE, LEGACY_KEYRING_SERVICE,
 };
 
 /// Chave do refresh token do OneDrive no Windows Credential Manager.
@@ -165,13 +165,7 @@ impl OneDriveAuthService {
     pub async fn login_interactive(&self) -> Result<()> {
         let redirect_uri = format!("http://127.0.0.1:{}/oauth/callback", self.redirect_port);
         let oauth_state = uuid::Uuid::new_v4().to_string();
-        let code_verifier = format!(
-            "{}_{}",
-            uuid::Uuid::new_v4().simple(),
-            uuid::Uuid::new_v4().simple()
-        );
-        // RFC 7636: para clientes nativos, plain ou S256 são suportados pela Microsoft Identity
-        let code_challenge = code_verifier.clone();
+        let (code_verifier, code_challenge) = generate_pkce_s256();
 
         let auth_url = format!(
             "{}\
@@ -182,7 +176,7 @@ impl OneDriveAuthService {
             &scope={}\
             &state={}\
             &code_challenge={}\
-            &code_challenge_method=plain",
+            &code_challenge_method=S256",
             self.auth_url,
             self.client_id,
             urlencoding_simple(&redirect_uri),

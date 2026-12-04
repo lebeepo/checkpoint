@@ -33,18 +33,18 @@ O **checkpoint** (estruturado internamente pelos crates `savevault-*`) é um sis
 
 ## 3. Bateria de Testes Automatizados (QA)
 
-A suíte de testes automatizados conta com **100% de aprovação** em todos os crates do workspace:
+A suíte de testes automatizados conta com **100% de aprovação** (+245 testes em todos os crates do workspace):
 ```
 cargo test --workspace
 ```
-* **`savevault-discovery` (19 testes)**: Parsing de manifestos Steam ACF, leitura do Registro GOG, expansão segura de variáveis e resolução de manifestos.
-* **`savevault-db` (26 testes)**: Migrações, unicidade case-insensitive, persistência referencial, repositórios e idempotência de upsert.
-* **`savevault-app` (24 testes)**: Pipeline E2E, dev-ui, worker de sync, reconciliação periódica, recuperação após crash e restauração segura.
-* **`savevault-monitor` (26 testes)**: Coalescência de debouncing, buffer limits, tolerância a sharing violations Win32 e renomeação atômica.
-* **`savevault-cloud` (13 testes)**: Detecção de pastas locais, fluxo OAuth, mock de upload/delete e persistência de manifesto.
-* **`savevault-core` (16 testes)**: Normalização de paths sem prefixos `\\?\`, manipulação de maiúsculas/minúsculas e persistência de config.
+* **`savevault-discovery` (48 testes)**: Parsing de manifestos Steam ACF, leitura do Registro GOG, expansão segura de variáveis, resolução de manifestos e proteção de fallback offline.
+* **`savevault-cloud` (43 testes)**: Detecção de pastas locais, fluxo OAuth 2.0 PKCE S256 (RFC 7636), mock de upload/delete e persistência de manifesto.
+* **`savevault-app` (40 testes)**: Pipeline E2E, dev-ui, worker de sync, reconciliação periódica, recuperação após crash e restauração segura.
+* **`savevault-db` (37 testes)**: Migrações, unicidade case-insensitive, persistência referencial, repositórios e idempotência de upsert.
+* **`savevault-monitor` (30 testes)**: Coalescência de debouncing, buffer limits, tolerância a sharing violations Win32 e renomeação atômica.
+* **`savevault-core` (25 testes)**: Normalização de paths sem prefixos `\\?\`, manipulação de maiúsculas/minúsculas e persistência de config.
 * **`savevault-sync` (12 testes)**: Fila transacional, retentativas com backoff e isolamento de falhas.
-* **`savevault-backup` (12 testes)**: Hashing BLAKE3 em streaming, criação de snapshots particionados, rotação de versões e safety backups.
+* **`savevault-backup` (11 testes)**: Hashing BLAKE3 em streaming, criação de snapshots particionados, rotação de versões e safety backups.
 
 ---
 

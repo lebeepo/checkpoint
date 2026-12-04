@@ -10,8 +10,10 @@
 //! 5. Persiste o refresh_token de forma segura no Windows Credential Manager.
 
 use anyhow::{anyhow, Result};
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use keyring::Entry;
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
@@ -43,6 +45,24 @@ const KEYRING_GOOGLE_REFRESH: &str = "google_drive_refresh_token";
 const DRIVE_SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 /// Porta do servidor local para receber o callback OAuth.
 const REDIRECT_PORT: u16 = 8085;
+
+/// Calcula o `code_challenge` PKCE S256 conforme RFC 7636:
+/// `BASE64URL-ENCODE(SHA256(ASCII(code_verifier)))` sem padding.
+pub(crate) fn compute_pkce_s256_challenge(code_verifier: &str) -> String {
+    let digest = Sha256::digest(code_verifier.as_bytes());
+    URL_SAFE_NO_PAD.encode(digest)
+}
+
+/// Gera um par `(code_verifier, code_challenge)` PKCE S256 (RFC 7636).
+pub(crate) fn generate_pkce_s256() -> (String, String) {
+    let verifier = format!(
+        "{}-{}",
+        uuid::Uuid::new_v4().simple(),
+        uuid::Uuid::new_v4().simple()
+    );
+    let challenge = compute_pkce_s256_challenge(&verifier);
+    (verifier, challenge)
+}
 
 /// Recupera uma credencial do Windows Credential Manager tentando primeiro 'checkpoint' e depois 'SaveVault'.
 pub(crate) fn get_keyring_password(key: &str) -> Option<String> {
@@ -159,6 +179,7 @@ impl AuthService {
     pub async fn login_interactive(&self) -> Result<()> {
         let redirect_uri = format!("http://127.0.0.1:{}/oauth/callback", REDIRECT_PORT);
         let oauth_state = uuid::Uuid::new_v4().to_string();
+        let (code_verifier, code_challenge) = generate_pkce_s256();
         let auth_url = format!(
             "https://accounts.google.com/o/oauth2/v2/auth\
             ?client_id={}\
@@ -167,11 +188,14 @@ impl AuthService {
             &scope={}\
             &access_type=offline\
             &prompt=consent\
-            &state={}",
+            &state={}\
+            &code_challenge={}\
+            &code_challenge_method=S256",
             self.client_id,
             urlencoding_simple(&redirect_uri),
             urlencoding_simple(DRIVE_SCOPE),
             oauth_state,
+            code_challenge,
         );
 
         // Inicia o listener antes de abrir o navegador para não perder o callback
@@ -279,18 +303,25 @@ impl AuthService {
             anyhow!("Nenhum código de autorização foi recebido dentro do tempo limite.")
         })?;
 
-        // Troca o código pelos tokens
-        self.exchange_code_for_tokens(&code, &redirect_uri).await?;
+        // Troca o código pelos tokens (enviando code_verifier do PKCE)
+        self.exchange_code_for_tokens(&code, &redirect_uri, &code_verifier)
+            .await?;
         info!("Login no Google Drive concluído com sucesso.");
         Ok(())
     }
 
     /// Troca um `authorization_code` por tokens e persiste o `refresh_token`.
-    async fn exchange_code_for_tokens(&self, code: &str, redirect_uri: &str) -> Result<()> {
+    async fn exchange_code_for_tokens(
+        &self,
+        code: &str,
+        redirect_uri: &str,
+        code_verifier: &str,
+    ) -> Result<()> {
         let mut params = HashMap::new();
         params.insert("client_id", self.client_id.as_str());
         params.insert("client_secret", self.client_secret.as_str());
         params.insert("code", code);
+        params.insert("code_verifier", code_verifier);
         params.insert("grant_type", "authorization_code");
         params.insert("redirect_uri", redirect_uri);
 
@@ -529,5 +560,18 @@ mod tests {
         let encoded = urlencoding_simple("https://accounts.google.com/o/auth");
         assert!(!encoded.contains("://"));
         assert!(encoded.contains("%3A%2F%2F"));
+    }
+
+    #[test]
+    fn pkce_s256_matches_rfc7636_test_vector() {
+        // Vetor oficial da RFC 7636 Appendix B
+        let verifier = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+        let expected_challenge = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+        assert_eq!(compute_pkce_s256_challenge(verifier), expected_challenge);
+
+        let (gen_verifier, gen_challenge) = generate_pkce_s256();
+        assert!(gen_verifier.len() >= 43 && gen_verifier.len() <= 128);
+        assert_eq!(compute_pkce_s256_challenge(&gen_verifier), gen_challenge);
+        assert!(!gen_challenge.contains('='));
     }
 }
