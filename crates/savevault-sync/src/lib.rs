@@ -712,31 +712,43 @@ pub fn resolve_active_cloud_provider(
 }
 
 /// Resolve dinamicamente o provedor de nuvem ativo, aceitando opcionalmente uma pasta local personalizada.
+///
+/// Quando `custom_local_path` é informado (ex.: `G:\Meu Drive\checkpoint` ou `%OneDrive%\checkpoint`),
+/// prioriza `LocalFolderProvider` diretamente sobre esse diretório, garantindo que o Google Drive
+/// para Desktop ou OneDrive local funcione imediatamente mesmo que existam variáveis `.env` de template.
 pub fn resolve_active_cloud_provider_with_path(
     provider_name: &str,
     backup_root: &std::path::Path,
     custom_local_path: Option<&std::path::Path>,
 ) -> Box<dyn CloudProvider> {
+    if let Some(path) = custom_local_path.filter(|p| !p.as_os_str().is_empty()) {
+        return Box::new(savevault_cloud::LocalFolderProvider::new(
+            path.to_path_buf(),
+        ));
+    }
+
     match provider_name.to_lowercase().as_str() {
         "google_drive" | "gdrive" => {
             if let Some(gdrive) = savevault_cloud::GoogleDriveProvider::from_env() {
-                Box::new(gdrive)
-            } else {
-                tracing::warn!(
-                    "Credenciais do Google Drive não configuradas ou incompletas no ambiente. Usando pasta local de nuvem como fallback."
-                );
-                resolve_local_cloud_provider(backup_root, custom_local_path)
+                if gdrive.is_authenticated() {
+                    return Box::new(gdrive);
+                }
             }
+            tracing::warn!(
+                "Google Drive OAuth não autenticado. Usando pasta local de nuvem como fallback."
+            );
+            resolve_local_cloud_provider(backup_root, custom_local_path)
         }
         "onedrive" => {
             if let Some(onedrive) = savevault_cloud::OneDriveProvider::from_env() {
-                Box::new(onedrive)
-            } else {
-                tracing::warn!(
-                    "Credenciais do OneDrive não configuradas ou incompletas no ambiente. Usando pasta local de nuvem como fallback."
-                );
-                resolve_local_cloud_provider(backup_root, custom_local_path)
+                if onedrive.is_authenticated() {
+                    return Box::new(onedrive);
+                }
             }
+            tracing::warn!(
+                "OneDrive OAuth não autenticado. Usando pasta local de nuvem como fallback."
+            );
+            resolve_local_cloud_provider(backup_root, custom_local_path)
         }
         _ => resolve_local_cloud_provider(backup_root, custom_local_path),
     }

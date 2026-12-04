@@ -46,6 +46,24 @@ document.addEventListener("click", (event) => {
         case "quick-enable-onedrive":
             window.quickEnableOneDrive?.(actionEl.dataset.folderPath || "");
             break;
+        case "activate-cloud-provider":
+            window.activateCloudProvider?.(
+                actionEl.dataset.provider || "local_folder",
+                actionEl.dataset.folderPath || ""
+            );
+            break;
+        case "disable-cloud":
+            window.disableCloudSync?.();
+            break;
+        case "open-cloud-folder": {
+            const p = actionEl.dataset.folderPath || "";
+            if (p) {
+                invoke("open_path_in_explorer", { path: p }).catch((e) =>
+                    showToast(`Erro ao abrir pasta: ${e}`, "error")
+                );
+            }
+            break;
+        }
         case "open-cloud-modal":
             window.openCloudModal?.();
             break;
@@ -988,77 +1006,182 @@ async function loadNuvem() {
         const prov = cachedCloudConfig.provider;
         const localPath = cachedCloudConfig.local_sync_path || "";
         const identified = identifyCloudProvider(prov, localPath);
+        const detected = cachedCloudConfig.detected_folders || [];
 
         const provName = identified === "onedrive" ? "Microsoft OneDrive" :
                          identified === "google_drive" ? "Google Drive" :
-                         prov === "local_folder" ? "Pasta Sincronizada Local" : "Nenhum (Desativado)";
+                         prov === "local_folder" ? "Pasta Sincronizada Local" : "Desativado (somente backup local)";
 
         const isConnected = cachedCloudConfig.enabled;
-        const iconBg = isConnected 
-            ? (identified === "onedrive" ? "rgba(0,120,212,0.12)" : "rgba(0,172,71,0.12)") 
-            : "rgba(100,116,139,0.12)";
-        const iconHtml = identified === "google_drive" ? getGoogleDriveIcon(26) 
-                       : identified === "onedrive" ? getOneDriveIcon(28) 
+        const iconBg = isConnected
+            ? (identified === "onedrive" ? "rgba(0,120,212,0.14)" : identified === "google_drive" ? "rgba(52,168,83,0.14)" : "rgba(99,102,241,0.14)")
+            : "rgba(100,116,139,0.14)";
+        const iconHtml = identified === "google_drive" ? getGoogleDriveIcon(26)
+                       : identified === "onedrive" ? getOneDriveIcon(28)
                        : "📁";
 
-        const oneDriveDetected = (cachedCloudConfig.detected_folders || []).find(
+        const gdriveDetected = detected.find(
+            f => (f.provider_type === "google_drive") || (f.name || "").toLowerCase().includes("google")
+        );
+        const gdriveFolder = gdriveDetected ? (gdriveDetected.savevault_folder || gdriveDetected.sync_folder) : "";
+
+        const oneDriveDetected = detected.find(
             f => (f.provider_type === "onedrive") || (f.name || "").toLowerCase().includes("onedrive")
         );
-        const oneDriveFolder = oneDriveDetected ? (oneDriveDetected.savevault_folder || oneDriveDetected.sync_folder) : null;
+        const oneDriveFolder = oneDriveDetected ? (oneDriveDetected.savevault_folder || oneDriveDetected.sync_folder) : "";
 
-        const quickOneDriveButton = (!isConnected && oneDriveFolder) ? `
-            <div class="cloud-detected-alert" style="margin-top:12px;padding:12px 14px;border-radius:10px;display:flex;align-items:center;justify-content:space-between;">
-                <div style="display:flex;align-items:center;gap:10px;">
-                    ${getOneDriveIcon(22)}
-                    <div>
-                        <p style="font-weight:600;font-size:13px;">Microsoft OneDrive detectado no seu PC!</p>
-                        <p style="font-size:11.5px;font-family:ui-monospace, monospace;margin-top:2px;">${escapeHtml(oneDriveFolder)}</p>
+        const isGdriveActive = isConnected && identified === "google_drive";
+        const isOneDriveActive = isConnected && identified === "onedrive";
+        const isCustomActive = isConnected && !isGdriveActive && !isOneDriveActive;
+
+        const gdriveCard = `
+            <div class="content-card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;${isGdriveActive ? "border-color:#10b981;" : ""}">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                    <div style="width:40px;height:40px;border-radius:10px;background:rgba(52,168,83,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        ${getGoogleDriveIcon(24)}
+                    </div>
+                    <div style="min-width:0;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <p style="font-size:14px;font-weight:600;" class="game-name">Google Drive</p>
+                            ${isGdriveActive ? `<span class="badge-synced">Ativo</span>` : ""}
+                        </div>
+                        <p class="game-subtext" style="font-size:12px;margin-top:2px;word-break:break-all;">
+                            ${gdriveFolder
+                                ? `Detectado: <span style="font-family:ui-monospace, monospace;">${escapeHtml(gdriveFolder)}</span>`
+                                : "Google Drive para Desktop não detectado. Instale o app ou selecione a pasta manualmente."}
+                        </p>
                     </div>
                 </div>
-                <button type="button" class="btn-primary" style="font-size:12px;padding:6px 14px;" data-action="quick-enable-onedrive" data-folder-path="${escapeHtml(oneDriveFolder)}">
-                    Ativar OneDrive Agora
-                </button>
-            </div>
-        ` : "";
+                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                    ${gdriveFolder
+                        ? (isGdriveActive
+                            ? `<button type="button" class="btn-secondary" style="font-size:12px;" data-action="open-cloud-folder" data-folder-path="${escapeHtml(localPath || gdriveFolder)}">Abrir Pasta</button>`
+                            : `<button type="button" class="btn-primary" style="font-size:12px;padding:6px 14px;" data-action="activate-cloud-provider" data-provider="google_drive" data-folder-path="${escapeHtml(gdriveFolder)}">Usar Google Drive</button>`)
+                        : `<button type="button" class="btn-secondary" style="font-size:12px;" data-action="open-cloud-modal">Selecionar Pasta...</button>`}
+                </div>
+            </div>`;
+
+        const oneDriveCard = `
+            <div class="content-card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;${isOneDriveActive ? "border-color:#10b981;" : ""}">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                    <div style="width:40px;height:40px;border-radius:10px;background:rgba(0,120,212,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+                        ${getOneDriveIcon(26)}
+                    </div>
+                    <div style="min-width:0;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <p style="font-size:14px;font-weight:600;" class="game-name">Microsoft OneDrive</p>
+                            ${isOneDriveActive ? `<span class="badge-synced">Ativo</span>` : ""}
+                        </div>
+                        <p class="game-subtext" style="font-size:12px;margin-top:2px;word-break:break-all;">
+                            ${oneDriveFolder
+                                ? `Detectado: <span style="font-family:ui-monospace, monospace;">${escapeHtml(oneDriveFolder)}</span>`
+                                : "OneDrive não detectado automaticamente neste computador."}
+                        </p>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                    ${oneDriveFolder
+                        ? (isOneDriveActive
+                            ? `<button type="button" class="btn-secondary" style="font-size:12px;" data-action="open-cloud-folder" data-folder-path="${escapeHtml(localPath || oneDriveFolder)}">Abrir Pasta</button>`
+                            : `<button type="button" class="btn-primary" style="font-size:12px;padding:6px 14px;" data-action="activate-cloud-provider" data-provider="onedrive" data-folder-path="${escapeHtml(oneDriveFolder)}">Usar OneDrive</button>`)
+                        : `<button type="button" class="btn-secondary" style="font-size:12px;" data-action="open-cloud-modal">Selecionar Pasta...</button>`}
+                </div>
+            </div>`;
+
+        const customCard = `
+            <div class="content-card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;${isCustomActive ? "border-color:#10b981;" : ""}">
+                <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+                    <div style="width:40px;height:40px;border-radius:10px;background:rgba(100,116,139,0.12);display:flex;align-items:center;justify-content:center;flex-shrink:0;font-size:18px;">
+                        📁
+                    </div>
+                    <div style="min-width:0;">
+                        <div style="display:flex;align-items:center;gap:8px;">
+                            <p style="font-size:14px;font-weight:600;" class="game-name">Pasta Personalizada (Dropbox, NAS, HD Externo)</p>
+                            ${isCustomActive ? `<span class="badge-synced">Ativo</span>` : ""}
+                        </div>
+                        <p class="game-subtext" style="font-size:12px;margin-top:2px;word-break:break-all;">
+                            ${isCustomActive && localPath
+                                ? `Ativo em: <span style="font-family:ui-monospace, monospace;">${escapeHtml(localPath)}</span>`
+                                : "Escolha qualquer pasta local sincronizada ou unidade externa para espelhar seus backups."}
+                        </p>
+                    </div>
+                </div>
+                <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+                    <button type="button" class="btn-secondary" style="font-size:12px;" data-action="open-cloud-modal">Escolher Pasta...</button>
+                </div>
+            </div>`;
 
         container.innerHTML = `
-            <div class="content-card" style="display:flex;flex-direction:column;gap:14px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;">
+            <div class="content-card" style="display:flex;flex-direction:column;gap:14px;margin-bottom:16px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
                     <div style="display:flex;align-items:center;gap:12px;">
                         <div style="width:42px;height:42px;border-radius:10px;background:${iconBg};display:flex;align-items:center;justify-content:center;">${iconHtml}</div>
                         <div>
                             <p style="font-size:14px;font-weight:600;" class="game-name">${escapeHtml(provName)}</p>
-                            <p style="font-size:12px;color:${isConnected ? "#10b981" : "#64748b"};font-weight:500;">
-                                ${isConnected ? "● Sincronização Ativa em Tempo Real" : "○ Sincronização Desativada"}
+                            <p style="font-size:12px;color:${isConnected ? "#10b981" : "#f59e0b"};font-weight:500;">
+                                ${isConnected ? "● Sincronização em Nuvem Ativa" : "○ Somente Backup Local (Nuvem Desativada)"}
                             </p>
                         </div>
                     </div>
-                    <button data-action="open-cloud-modal" class="btn-secondary">Alterar Provedor</button>
+                    <div style="display:flex;align-items:center;gap:8px;">
+                        ${isConnected && localPath ? `<button type="button" data-action="open-cloud-folder" data-folder-path="${escapeHtml(localPath)}" class="btn-secondary" style="font-size:12px;">Abrir no Explorer</button>` : ""}
+                        ${isConnected ? `<button type="button" data-action="disable-cloud" class="btn-secondary" style="font-size:12px;color:#ef4444;border-color:rgba(239,68,68,0.3);">Desativar</button>` : ""}
+                    </div>
                 </div>
-                ${quickOneDriveButton}
                 <div class="cloud-details-footer" style="font-size:12.5px;padding-top:12px;line-height:1.7;">
-                    <p>📂 Diretório de Sincronização: <strong style="font-family:ui-monospace, monospace;font-size:12px;">${escapeHtml(cachedCloudConfig.local_sync_path || "Nenhuma pasta configurada")}</strong></p>
-                    <p>🔍 Serviços Detectados no Sistema: <strong>${Number(cachedCloudConfig.detected_folders?.length ?? 0)} serviço(s)</strong></p>
+                    <p>📂 Diretório Ativo: <strong style="font-family:ui-monospace, monospace;font-size:12px;">${escapeHtml(isConnected && localPath ? localPath : "Nenhuma pasta de nuvem ativa")}</strong></p>
                 </div>
+            </div>
+            <h3 style="font-size:13px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;margin:4px 0 10px 2px;">Escolher Provedor de Nuvem</h3>
+            <div style="display:flex;flex-direction:column;gap:10px;">
+                ${gdriveCard}
+                ${oneDriveCard}
+                ${customCard}
             </div>`;
     } catch (e) {
         container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar status da nuvem: ${escapeHtml(e)}</p>`;
     }
 }
 
-window.quickEnableOneDrive = async function(folderPath) {
+window.activateCloudProvider = async function(provider, folderPath) {
     try {
         await invoke("update_cloud_config", {
-            provider: "onedrive",
+            provider,
             localSyncPath: folderPath,
             enabled: true,
         });
-        showToast("Sincronização com Microsoft OneDrive ativada!", "success");
+        const label = provider === "google_drive" ? "Google Drive" : provider === "onedrive" ? "Microsoft OneDrive" : "Pasta Personalizada";
+        showToast(`${label} ativado com sucesso!`, "success");
+        await loadNuvem();
+        await updateCloudBadge();
+        await loadInicio();
+    } catch (e) {
+        showToast(`Erro ao ativar provedor: ${e}`, "error");
+    }
+};
+
+window.disableCloudSync = async function() {
+    const confirmed = await showConfirmDialog(
+        "Desativar Sincronização em Nuvem",
+        "Seus backups locais continuarão funcionando normalmente, mas novos saves não serão enviados para a nuvem até você reativar um provedor."
+    );
+    if (!confirmed) return;
+    try {
+        await invoke("update_cloud_config", {
+            provider: "none",
+            localSyncPath: null,
+            enabled: false,
+        });
+        showToast("Sincronização em nuvem desativada.", "info");
         await loadNuvem();
         await updateCloudBadge();
     } catch (e) {
-        showToast(`Erro ao ativar OneDrive: ${e}`, "error");
+        showToast(`Erro ao desativar nuvem: ${e}`, "error");
     }
+};
+
+window.quickEnableOneDrive = async function(folderPath) {
+    return window.activateCloudProvider("onedrive", folderPath);
 };
 
 window.openCloudModal = function() {
