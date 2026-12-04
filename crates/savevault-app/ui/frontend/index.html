@@ -240,7 +240,10 @@
               <span class="config-label">Pasta de Backups Locais</span>
               <button id="btn-open-backup-dir" class="btn-secondary" type="button">Abrir no Explorer</button>
             </div>
-            <input id="cfg-backup-dir" type="text" class="config-input" placeholder="C:\Users\...\checkpoint_Backups" />
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="cfg-backup-dir" type="text" class="config-input" style="flex:1;" placeholder="C:\Users\...\checkpoint_Backups" />
+              <button type="button" class="btn-secondary" data-action="pick-folder" data-target-input="cfg-backup-dir" data-dialog-title="Selecionar Pasta de Backups Locais">Procurar...</button>
+            </div>
             <span class="config-help">Diretório onde os arquivos de save são empacotados e versionados localmente.</span>
           </div>
 
@@ -250,7 +253,10 @@
               <span class="config-label">Pasta de Sincronização em Nuvem</span>
               <button id="btn-open-cloud-sync-dir" class="btn-secondary" type="button">Abrir no Explorer</button>
             </div>
-            <input id="cfg-cloud-sync-path" type="text" class="config-input" placeholder="G:\Meu Drive\checkpoint" />
+            <div style="display:flex;gap:8px;align-items:center;">
+              <input id="cfg-cloud-sync-path" type="text" class="config-input" style="flex:1;" placeholder="G:\Meu Drive\checkpoint" />
+              <button type="button" class="btn-secondary" data-action="pick-folder" data-target-input="cfg-cloud-sync-path" data-dialog-title="Selecionar Pasta de Sincronização em Nuvem">Procurar...</button>
+            </div>
             <span class="config-help">Diretório onde os backups são espelhados na nuvem (Google Drive, OneDrive ou pasta sincronizada).</span>
           </div>
 
@@ -361,7 +367,10 @@
       </div>
       <div>
         <label class="config-label" style="display:block;margin-bottom:4px;">Pasta do Save</label>
-        <input type="text" id="add-game-path" class="config-input" placeholder="C:\Users\...\AppData\Local\..." />
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="add-game-path" class="config-input" style="flex:1;" placeholder="C:\Users\...\AppData\Local\..." />
+          <button type="button" class="btn-secondary" data-action="pick-folder" data-target-input="add-game-path" data-dialog-title="Selecionar Pasta de Save do Jogo">Procurar...</button>
+        </div>
         <span class="config-help">Selecione ou cole o caminho exato onde os arquivos de save são gravados.</span>
       </div>
     </div>
@@ -445,7 +454,10 @@
       </div>
       <div>
         <span class="config-label" style="display:block;margin-bottom:4px;">Ou Caminho Personalizado</span>
-        <input type="text" id="cloud-custom-path" class="config-input" placeholder="Ex: D:\Nuvem\checkpoint_saves" />
+        <div style="display:flex;gap:8px;align-items:center;">
+          <input type="text" id="cloud-custom-path" class="config-input" style="flex:1;" placeholder="Ex: D:\Nuvem\checkpoint_saves" />
+          <button type="button" class="btn-secondary" data-action="pick-folder" data-target-input="cloud-custom-path" data-dialog-title="Selecionar Pasta Sincronizada na Nuvem">Procurar...</button>
+        </div>
         <span class="config-help">Pasta local sincronizada por Google Drive para Desktop, OneDrive, Dropbox, etc.</span>
       </div>
     </div>

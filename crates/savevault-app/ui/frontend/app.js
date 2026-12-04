@@ -52,6 +52,28 @@ document.addEventListener("click", (event) => {
         case "select-cloud-folder":
             window.selectCloudFolder?.(actionEl.dataset.provider || "", actionEl.dataset.folderPath || "");
             break;
+        case "pick-folder": {
+            const targetId = actionEl.dataset.targetInput || "";
+            const dialogTitle = actionEl.dataset.dialogTitle || "Selecionar Pasta";
+            const inputEl = targetId ? document.getElementById(targetId) : null;
+            const initialPath = inputEl?.value?.trim() || null;
+            invoke("pick_folder", { title: dialogTitle, initialPath })
+                .then((selected) => {
+                    if (selected && inputEl) {
+                        inputEl.value = selected;
+                        // Se estiver adicionando jogo e o nome estiver vazio, sugere o nome da pasta
+                        if (targetId === "add-game-path") {
+                            const nameInput = document.getElementById("add-game-name");
+                            if (nameInput && !nameInput.value.trim()) {
+                                const folderName = selected.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+                                if (folderName) nameInput.value = folderName;
+                            }
+                        }
+                    }
+                })
+                .catch((err) => showToast(`Não foi possível abrir o seletor de pastas: ${err}`, "error"));
+            break;
+        }
     }
 });
 

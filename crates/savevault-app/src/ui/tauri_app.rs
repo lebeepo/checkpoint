@@ -194,6 +194,32 @@ pub fn open_folder(path: String) -> Result<(), String> {
     open_path_in_explorer(path)
 }
 
+#[tauri::command]
+pub async fn pick_folder(
+    title: Option<String>,
+    initial_path: Option<String>,
+) -> Result<Option<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        let mut dialog = rfd::FileDialog::new();
+        if let Some(t) = title.filter(|s| !s.trim().is_empty()) {
+            dialog = dialog.set_title(&t);
+        }
+        if let Some(p) = initial_path.filter(|s| !s.trim().is_empty()) {
+            let path = std::path::Path::new(&p);
+            if path.is_dir() {
+                dialog = dialog.set_directory(path);
+            } else if let Some(parent) = path.parent().filter(|parent| parent.is_dir()) {
+                dialog = dialog.set_directory(parent);
+            }
+        }
+        dialog
+            .pick_folder()
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| format!("Falha ao abrir seletor de pasta: {}", e))
+}
+
 // ── Data & Action Commands ───────────────────────────────────────────────────
 
 #[tauri::command]
@@ -376,6 +402,7 @@ pub fn run_tauri_app(state: Arc<DevUiState>) -> anyhow::Result<()> {
             save_config,
             open_path_in_explorer,
             open_folder,
+            pick_folder,
             get_dashboard_status,
             get_locations,
             get_snapshots,
