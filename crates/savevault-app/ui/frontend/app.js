@@ -192,31 +192,42 @@ function showToast(message, type = "info") {
 
 // ── Diálogo Moderno de Confirmação In-App ─────────────────────────────────────
 
-function showConfirmDialog(title, message) {
+function showConfirmDialog(title, message, options = {}) {
     return new Promise((resolve) => {
         const modal = document.getElementById("modal-confirm");
         const titleEl = document.getElementById("modal-confirm-title");
         const msgEl = document.getElementById("modal-confirm-message");
         const okBtn = document.getElementById("modal-confirm-ok");
         const cancelBtn = document.getElementById("modal-confirm-cancel");
+        const closeBtn = document.getElementById("modal-confirm-close");
         if (!modal) {
             resolve(window.confirm(`${title}\n\n${message}`));
             return;
         }
         titleEl.textContent = title;
         msgEl.textContent = message;
+        okBtn.textContent = options.confirmLabel || "Confirmar";
+        cancelBtn.textContent = options.cancelLabel || "Cancelar";
+        okBtn.className = options.danger ? "btn-danger" : "btn-primary";
         modal.classList.remove("hidden");
 
         const cleanup = () => {
             modal.classList.add("hidden");
             okBtn.removeEventListener("click", onOk);
             cancelBtn.removeEventListener("click", onCancel);
+            closeBtn?.removeEventListener("click", onCancel);
+            document.removeEventListener("keydown", onKeyDown);
         };
         const onOk = () => { cleanup(); resolve(true); };
         const onCancel = () => { cleanup(); resolve(false); };
+        const onKeyDown = (e) => {
+            if (e.key === "Escape") onCancel();
+        };
 
         okBtn.addEventListener("click", onOk);
         cancelBtn.addEventListener("click", onCancel);
+        closeBtn?.addEventListener("click", onCancel);
+        document.addEventListener("keydown", onKeyDown);
     });
 }
 
@@ -913,7 +924,12 @@ window.handleRestoreGame = async function(locationId, gameName, targetType) {
 
 window.confirmDeleteGame = async function(locationId, gameName) {
     const displayName = gameName || "este jogo";
-    if (!confirm(`Deseja remover "${displayName}" do checkpoint?\n\nEste jogo deixará de ser monitorado e seus saves não serão sincronizados.`)) {
+    const confirmed = await showConfirmDialog(
+        "Parar de monitorar jogo?",
+        `Deseja remover "${displayName}" do monitoramento do checkpoint?\n\n• Seus saves originais e backups já enviados para a nuvem NÃO serão apagados.\n• O jogo vai para a lista de Jogos Ignorados e pode ser reativado a qualquer momento em Configurações.`,
+        { confirmLabel: "Parar de Monitorar", danger: true }
+    );
+    if (!confirmed) {
         return;
     }
     try {

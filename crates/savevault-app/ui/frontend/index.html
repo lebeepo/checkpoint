@@ -80,7 +80,7 @@
           <span>Configurações</span>
         </a>
         <button id="btn-open-help" type="button" class="nav-link sidebar-action-btn" title="Central de Ajuda e Guia Rápido">
-          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          <svg fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" stroke-linecap="round" stroke-linejoin="round"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" stroke-linecap="round" stroke-linejoin="round"/></svg>
           <span>Central de Ajuda</span>
         </button>
         <button id="btn-theme-toggle" type="button" class="nav-link sidebar-action-btn" title="Alternar Modo Escuro / Claro">
@@ -489,17 +489,18 @@
 
 <!-- ── Modal: Ajuda e Guia Rápido ── -->
 <div id="modal-help" class="modal-overlay hidden">
-  <div class="modal-container">
+  <div class="modal-container" style="max-width:520px;">
     <div class="modal-header">
       <h3 class="modal-title">Central de Ajuda — checkpoint</h3>
       <button id="btn-close-help" class="modal-close-btn">✕</button>
     </div>
-    <div class="modal-body modal-help-body" style="font-size:13px;line-height:1.6;">
+    <div class="modal-body modal-help-body" style="font-size:13px;line-height:1.65;display:flex;flex-direction:column;gap:10px;">
       <p><strong>Como o checkpoint protege seus saves?</strong></p>
-      <p>• <strong>Monitoramento em Tempo Real:</strong> Quando um jogo salva seu progresso, o checkpoint cria instantaneamente um snapshot protegido.</p>
-      <p>• <strong>Safety Backup:</strong> Ao clicar em Restaurar, o save que estava na pasta ativa é copiado para segurança antes de ser revertido, impedindo qualquer perda acidental.</p>
-      <p>• <strong>Sincronização em Nuvem:</strong> Use pastas sincronizadas (OneDrive, Google Drive) para manter cópias redundantes dos seus jogos.</p>
-      <p>• <strong>Consumo Ultraleve:</strong> O aplicativo utiliza entre 15MB e 25MB de memória RAM, mantendo sua jogabilidade rápida e sem interrupções.</p>
+      <p>• <strong>Detecção Automática:</strong> Encontra seus jogos na Steam, Epic Games, Xbox/Game Pass, GOG, EA e Ubisoft automaticamente — ou adicione qualquer pasta manualmente na aba <strong>Jogos</strong>.</p>
+      <p>• <strong>Backup em Tempo Real:</strong> Sempre que um jogo salva seu progresso, o checkpoint cria um snapshot automático preservando todas as subpastas e slots (AutoSave, ManualSave, etc.).</p>
+      <p>• <strong>Restauração Segura (Safety Backup):</strong> Antes de restaurar um save antigo, o progresso atual na pasta do jogo é copiado para segurança, evitando qualquer perda acidental.</p>
+      <p>• <strong>Nuvem Organizada e Novo PC:</strong> Sincronize seus saves em pastas organizadas pelo nome do jogo no Google Drive, OneDrive ou pasta local, e restaure jogos inteiros em outro PC pela aba <strong>Nuvem</strong>.</p>
+      <p>• <strong>Jogos Ignorados e Logs:</strong> Jogos removidos do monitoramento podem ser reativados em <strong>Configurações</strong>, onde você também encontra a pasta de logs para diagnóstico.</p>
     </div>
     <div class="modal-footer">
       <button id="btn-help-close" class="btn-primary">Entendi</button>
@@ -509,12 +510,13 @@
 
 <!-- ── Modal: Confirmação In-App ── -->
 <div id="modal-confirm" class="modal-overlay hidden">
-  <div class="modal-container" style="max-width:400px;">
+  <div class="modal-container" style="max-width:440px;">
     <div class="modal-header">
       <h3 id="modal-confirm-title" class="modal-title">Confirmar Ação</h3>
+      <button id="modal-confirm-close" class="modal-close-btn">✕</button>
     </div>
     <div class="modal-body">
-      <p id="modal-confirm-message" class="modal-confirm-text" style="font-size:13px;line-height:1.5;white-space:pre-line;"></p>
+      <p id="modal-confirm-message" class="modal-confirm-text" style="font-size:13px;line-height:1.6;white-space:pre-line;"></p>
     </div>
     <div class="modal-footer">
       <button id="modal-confirm-cancel" class="btn-secondary">Cancelar</button>

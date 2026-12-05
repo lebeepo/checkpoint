@@ -927,6 +927,27 @@ body.dark .btn-primary {
 body.dark .btn-primary:hover {
   background: #0369a1;
 }
+.btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.btn-danger:hover {
+  background: #b91c1c;
+}
+body.dark .btn-danger {
+  background: #dc2626;
+  color: #ffffff;
+}
+body.dark .btn-danger:hover {
+  background: #ef4444;
+}
 body.dark .btn-secondary,
 body.dark .btn-restore {
   background: #1e293b;
