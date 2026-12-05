@@ -79,6 +79,67 @@ fn main() -> anyhow::Result<()> {
     }
 }
 
+/// Writer que grava logs simultaneamente em arquivo (`checkpoint.log`) e no `stdout`.
+struct TeeLogWriter {
+    file: std::sync::Arc<std::sync::Mutex<std::fs::File>>,
+}
+
+impl std::io::Write for TeeLogWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        if let Ok(mut f) = self.file.lock() {
+            let _ = f.write_all(buf);
+        }
+        let _ = std::io::stdout().write_all(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        if let Ok(mut f) = self.file.lock() {
+            let _ = f.flush();
+        }
+        let _ = std::io::stdout().flush();
+        Ok(())
+    }
+}
+
+/// Inicializa o tracing gravando em `%APPDATA%\checkpoint\logs\checkpoint.log`
+/// (com rotação automática acima de 5 MB) e também no console.
+fn init_logging(config_dir: &std::path::Path, default_level: &str) {
+    let env_filter = tracing_subscriber::EnvFilter::try_from_default_env()
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(default_level));
+
+    let logs_dir = config_dir.join("logs");
+    let _ = std::fs::create_dir_all(&logs_dir);
+    let log_file_path = logs_dir.join("checkpoint.log");
+
+    // Rotação simples: se ultrapassar 5 MB, move para checkpoint.log.old
+    if let Ok(meta) = std::fs::metadata(&log_file_path) {
+        if meta.len() > 5 * 1024 * 1024 {
+            let old_path = logs_dir.join("checkpoint.log.old");
+            let _ = std::fs::rename(&log_file_path, &old_path);
+        }
+    }
+
+    if let Ok(file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_file_path)
+    {
+        let shared = std::sync::Arc::new(std::sync::Mutex::new(file));
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .with_ansi(false)
+            .with_writer(move || TeeLogWriter {
+                file: std::sync::Arc::clone(&shared),
+            })
+            .try_init();
+    } else {
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(env_filter)
+            .try_init();
+    }
+}
+
 /// Ponto de entrada do modo desktop: o tokio sobe em background e o
 /// Tauri (event loop de GUI) toma conta da thread principal.
 #[cfg(feature = "desktop")]
@@ -96,16 +157,7 @@ fn run_desktop_main(_args: Vec<String>) -> anyhow::Result<()> {
 
     dotenvy::dotenv().ok();
 
-    // Inicializa tracing
-    let log_level = std::env::var("SAVEVAULT_LOG").unwrap_or_else(|_| "info".into());
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&log_level)),
-        )
-        .try_init();
-
-    // Carrega config e banco
+    // Carrega config e banco antes do tracing para respeitar o log_level configurado
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
     let checkpoint_dir = std::path::PathBuf::from(&appdata).join("checkpoint");
     let legacy_dir = std::path::PathBuf::from(&appdata).join("SaveVault");
@@ -120,6 +172,15 @@ fn run_desktop_main(_args: Vec<String>) -> anyhow::Result<()> {
     let config = Config::load(&config_path).unwrap_or_default();
     let _ = std::fs::create_dir_all(&config_dir);
     let _ = config.save(&config_path);
+
+    let log_level =
+        std::env::var("SAVEVAULT_LOG").unwrap_or_else(|_| config.general.log_level.clone());
+    init_logging(&config_dir, &log_level);
+    tracing::info!(
+        "checkpoint v{} iniciado (logs em {})",
+        env!("CARGO_PKG_VERSION"),
+        config_dir.join("logs").join("checkpoint.log").display()
+    );
 
     // Migração automática transparente de dados legados do SaveVault para checkpoint se aplicável
     savevault_cloud::auto_migrate_legacy_cloud_folder(&config.paths.backup_dir);
@@ -277,15 +338,6 @@ fn run_desktop_main(_args: Vec<String>) -> anyhow::Result<()> {
 }
 
 async fn run_async(args: Vec<String>) -> anyhow::Result<()> {
-    // Inicializa o tracing
-    let log_level = std::env::var("SAVEVAULT_LOG").unwrap_or_else(|_| "info".into());
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(&log_level)),
-        )
-        .try_init();
-
     // Carrega configuração e banco
     let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
     let checkpoint_dir = PathBuf::from(&appdata).join("checkpoint");
@@ -301,6 +353,10 @@ async fn run_async(args: Vec<String>) -> anyhow::Result<()> {
     let config = Config::load(&config_path).unwrap_or_default();
     let _ = std::fs::create_dir_all(&config_dir);
     let _ = config.save(&config_path);
+
+    let log_level =
+        std::env::var("SAVEVAULT_LOG").unwrap_or_else(|_| config.general.log_level.clone());
+    init_logging(&config_dir, &log_level);
 
     // Se compilado com desktop, modo GUI é o padrão quando não há argumentos.
     // Senão, exige `--ui` ou `ui`.

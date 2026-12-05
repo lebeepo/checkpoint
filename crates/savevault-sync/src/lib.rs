@@ -208,7 +208,7 @@ impl<P: CloudProvider> SyncEngine<P> {
                                     backup.version,
                                     conn,
                                 ) {
-                                    Ok((path, _, _)) => path.exists(),
+                                    Ok((path, _)) => path.exists(),
                                     Err(_) => false,
                                 };
 
@@ -299,13 +299,7 @@ impl<P: CloudProvider> SyncEngine<P> {
                     Some(b) => match item.operation {
                         SyncOperation::Upload => {
                             match self.resolve_local_snapshot_path(b.file_id, b.version, &conn) {
-                                Ok((local_path, filename_owned, save_location_id)) => {
-                                    let filename = filename_owned.as_str();
-                                    let drive_filename = format!("v{}_{}", b.version, filename);
-                                    let cloud_path = format!(
-                                        "{}/{}/{}",
-                                        save_location_id, b.file_id, drive_filename
-                                    );
+                                Ok((local_path, cloud_path)) => {
                                     Ok((b, Some((local_path, cloud_path)), None))
                                 }
                                 Err(e) => Err(e),
@@ -315,7 +309,7 @@ impl<P: CloudProvider> SyncEngine<P> {
                             let local_exists = match self
                                 .resolve_local_snapshot_path(b.file_id, b.version, &conn)
                             {
-                                Ok((path, _, _)) => path.exists(),
+                                Ok((path, _)) => path.exists(),
                                 Err(_) => false,
                             };
                             Ok((b, None, Some(local_exists)))
@@ -482,17 +476,16 @@ impl<P: CloudProvider> SyncEngine<P> {
         Ok(synced_count)
     }
 
-    /// Localiza o arquivo físico do snapshot local no disco, suportando:
-    /// 1. Novo padrão: `<backup_root>/<game_name>/latest/<filename>`
-    /// 2. Versão pontual: `<backup_root>/<game_name>/v<version>/<filename>`
-    /// 3. Versão legada por ID: `<backup_root>/<file_id>/v<version>/<filename>`
-    /// 4. Legado por ID latest: `<backup_root>/<file_id>/latest/<filename>`
+    /// Resolve o caminho físico do snapshot local e o `cloud_path` legível na nuvem.
+    ///
+    /// Formato na nuvem: `<Nome_do_Jogo>/latest/<subpasta_slot>/<arquivo>`
+    /// (ex.: `Cyberpunk 2077/latest/ManualSave-14/sav.dat`), evitando pastas com UUIDs.
     fn resolve_local_snapshot_path(
         &self,
         file_id: Uuid,
         version: u32,
         conn: &Connection,
-    ) -> Result<(PathBuf, String, Uuid)> {
+    ) -> Result<(PathBuf, String)> {
         use savevault_db::repositories::{FilesRepo, GamesRepo, SaveLocationsRepo};
 
         let files_repo = FilesRepo::new(conn);
@@ -580,22 +573,24 @@ impl<P: CloudProvider> SyncEngine<P> {
             candidate_rel_latest
         };
 
-        Ok((local_path, filename_owned, save_location_id))
+        let rel_unix = rel_path.to_string_lossy().replace('\\', "/");
+        let cloud_path = format!("{}/latest/{}", safe_game_name, rel_unix);
+
+        Ok((local_path, cloud_path))
     }
 
-    /// Localiza o arquivo de snapshot local e executa o upload para o Drive.
+    /// Localiza o arquivo de snapshot local e executa o upload para o provedor de nuvem.
     ///
     /// Retorna tupla `(cloud_path, drive_file_id)`:
-    /// - `cloud_path`: identidade lógica formatada como `<save_location_id>/<file_id>/<filename>`.
-    /// - `drive_file_id`: identidade remota opaca retornada pela API do Google Drive.
+    /// - `cloud_path`: caminho legível `<Nome_do_Jogo>/latest/<caminho_relativo>`.
+    /// - `drive_file_id`: identidade remota retornada pelo provedor de nuvem.
     async fn perform_upload(
         &self,
         file_id: Uuid,
         version: u32,
         conn: &Connection,
     ) -> Result<(String, String)> {
-        let (local_path, filename_owned, save_location_id) =
-            self.resolve_local_snapshot_path(file_id, version, conn)?;
+        let (local_path, cloud_path) = self.resolve_local_snapshot_path(file_id, version, conn)?;
 
         if !local_path.exists() {
             return Err(anyhow!(
@@ -603,14 +598,6 @@ impl<P: CloudProvider> SyncEngine<P> {
                 local_path.display()
             ));
         }
-
-        let filename = filename_owned.as_str();
-
-        // Nome no Drive inclui versão para facilitar identificação visual
-        let drive_filename = format!("v{}_{}", version, filename);
-
-        // cloud_path hierárquico: <save_location_id>/<file_id>/<drive_filename>
-        let cloud_path = format!("{}/{}/{}", save_location_id, file_id, drive_filename);
 
         let drive_file_id = self.provider.upload(&local_path, &cloud_path).await?;
 

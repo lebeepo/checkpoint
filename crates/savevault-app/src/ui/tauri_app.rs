@@ -195,6 +195,14 @@ pub fn open_folder(path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub fn open_logs_folder() -> Result<(), String> {
+    let appdata = std::env::var("APPDATA").unwrap_or_else(|_| ".".into());
+    let logs_dir = PathBuf::from(&appdata).join("checkpoint").join("logs");
+    let _ = std::fs::create_dir_all(&logs_dir);
+    open_path_in_explorer(logs_dir.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
 pub async fn pick_folder(
     title: Option<String>,
     initial_path: Option<String>,
@@ -428,6 +436,7 @@ pub fn run_tauri_app(state: Arc<DevUiState>) -> anyhow::Result<()> {
             save_config,
             open_path_in_explorer,
             open_folder,
+            open_logs_folder,
             pick_folder,
             get_dashboard_status,
             get_locations,

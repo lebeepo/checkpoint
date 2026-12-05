@@ -400,11 +400,11 @@ mod tests {
         let res = worker_task.await.unwrap();
         assert!(res.is_ok());
 
-        // Verifica que o arquivo foi copiado para o destino remoto
+        // Verifica que o arquivo foi copiado para o destino remoto usando nome legível do jogo
         let remote_file = remote_root
-            .join(loc_id.to_string())
-            .join(file_id.to_string())
-            .join("v1_user1.dat");
+            .join("Hollow Knight")
+            .join("latest")
+            .join("user1.dat");
         assert!(
             remote_file.exists(),
             "Arquivo remoto deve existir após processamento inicial"

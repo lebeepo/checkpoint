@@ -230,8 +230,9 @@ async fn test_case_a_successful_upload_flow() {
     let uploads = mock_cloud.uploads();
     assert_eq!(uploads.len(), 1);
     assert!(
-        uploads[0].1.contains("v1_savegame.sav"),
-        "cloud_path deve conter o nome versionado do arquivo"
+        uploads[0].1.contains("SyncTestGame/latest/savegame.sav"),
+        "cloud_path deve usar nome legível do jogo e caminho relativo, mas foi: {}",
+        uploads[0].1
     );
 
     // Prova que item foi removido da fila após sucesso
@@ -506,11 +507,16 @@ async fn test_case_f_strict_identification_backup_id_is_distinct_from_file_id() 
         disk_path.display()
     );
 
-    // Verifica que o cloud_path contém file.id
+    // Verifica que o cloud_path usa o nome legível do jogo (sem UUIDs) e preserva o nome do arquivo
     assert!(
-        cloud_path.contains(&file.id.to_string()),
-        "Cloud path deve conter file_id ({}), mas foi: {}",
-        file.id,
+        cloud_path.contains(&format!("{}/latest/", safe_game_name)),
+        "Cloud path deve conter '<jogo>/latest/' ({}), mas foi: {}",
+        safe_game_name,
+        cloud_path
+    );
+    assert!(
+        !cloud_path.contains(&file.id.to_string()),
+        "Cloud path não deve expor UUIDs nas pastas da nuvem: {}",
         cloud_path
     );
 }

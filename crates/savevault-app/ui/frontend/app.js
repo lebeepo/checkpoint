@@ -64,6 +64,11 @@ document.addEventListener("click", (event) => {
             }
             break;
         }
+        case "open-logs":
+            invoke("open_logs_folder").catch((e) =>
+                showToast(`Erro ao abrir pasta de logs: ${e}`, "error")
+            );
+            break;
         case "open-cloud-modal":
             window.openCloudModal?.();
             break;

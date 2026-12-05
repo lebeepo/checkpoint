@@ -165,7 +165,7 @@ async fn test_end_to_end_pipeline_from_event_to_cloud() {
 
     // 8. Valida existência do snapshot físico no diretório de backups
     let files_repo = FilesRepo::new(&db.conn);
-    let file_entry = files_repo.find_by_id(backup.file_id).unwrap().unwrap();
+    let _file_entry = files_repo.find_by_id(backup.file_id).unwrap().unwrap();
     let expected_snapshot_path = backup_dir
         .path()
         .join("Pipeline Hero")
@@ -197,10 +197,7 @@ async fn test_end_to_end_pipeline_from_event_to_cloud() {
         "Exatamente 1 item deveria ser sincronizado"
     );
 
-    let expected_cloud_path = format!(
-        "{}/{}/v1_hero_save.dat",
-        file_entry.save_location_id, file_entry.id
-    );
+    let expected_cloud_path = "Pipeline Hero/latest/hero_save.dat".to_string();
 
     // 10. Valida upload no MockCloud
     {
