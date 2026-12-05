@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ "main", "feature-branches" ]
+    branches: [ "main", "feature-branches", "feat/**", "polish/**" ]
   pull_request:
-    branches: [ "main", "feature-branches" ]
+    branches: [ "main", "feature-branches", "feat/**", "polish/**" ]
+  workflow_dispatch:
 
 env:
   CARGO_TERM_COLOR: always
@@ -70,3 +71,70 @@ jobs:
         uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  windows-release-check:
+    name: Windows Clean Release, Smoke Test & Packaging
+    runs-on: windows-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain (MSVC)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: choco install innosetup --no-progress
+
+      - name: Build & Package Windows Release (ZIP + SHA256 + Installer)
+        shell: pwsh
+        run: powershell -ExecutionPolicy Bypass -File scripts\package-release.ps1
+
+      - name: Verify Release Artifacts & Run Clean-Machine Smoke Tests
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $exe = "target\release\checkpoint.exe"
+          $scan = "target\release\scan_report.exe"
+
+          if (-not (Test-Path $exe)) { throw "checkpoint.exe nao encontrado em $exe" }
+          if (-not (Test-Path $scan)) { throw "scan_report.exe nao encontrado em $scan" }
+
+          $zip = Get-ChildItem "dist\checkpoint-v*-windows-x64.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $sha = Get-ChildItem "dist\checkpoint-v*-windows-x64.zip.sha256" -ErrorAction SilentlyContinue | Select-Object -First 1
+          $setup = Get-ChildItem "dist\checkpoint-setup-v*.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+
+          if (-not $zip) { throw "Pacote ZIP nao foi gerado em dist\" }
+          if (-not $sha) { throw "Checksum SHA-256 nao foi gerado em dist\" }
+          if (-not $setup) { throw "Instalador Inno Setup (.exe) nao foi gerado em dist\" }
+
+          Write-Host "Artefatos verificados:" -ForegroundColor Green
+          Write-Host "  - $($zip.Name) ($([math]::Round($zip.Length / 1MB, 2)) MB)"
+          Write-Host "  - $($sha.Name)"
+          Write-Host "  - $($setup.Name) ($([math]::Round($setup.Length / 1MB, 2)) MB)"
+
+          Write-Host "`nExecutando smoke tests na VM Windows limpa..." -ForegroundColor Cyan
+          & $exe --version
+          if ($LASTEXITCODE -ne 0) { throw "checkpoint.exe --version falhou (exit $LASTEXITCODE)" }
+
+          & $exe --help
+          if ($LASTEXITCODE -ne 0) { throw "checkpoint.exe --help falhou (exit $LASTEXITCODE)" }
+
+          & $scan
+          if ($LASTEXITCODE -ne 0) { throw "scan_report.exe falhou (exit $LASTEXITCODE)" }
+
+          Write-Host "Todos os smoke tests passaram em ambiente Windows limpo!" -ForegroundColor Green
+
+      - name: Upload Windows Release Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: checkpoint-windows-x64
+          path: |
+            dist/*.zip
+            dist/*.sha256
+            dist/*-setup-*.exe
+          retention-days: 7

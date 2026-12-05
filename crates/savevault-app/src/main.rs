@@ -17,21 +17,32 @@ use savevault_db::{
 use std::path::PathBuf;
 
 fn main() -> anyhow::Result<()> {
-    // Otimizações estritas de baixo consumo de memória RAM para o Chromium WebView2
-    #[cfg(windows)]
-    std::env::set_var(
-        "WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS",
-        "--disable-gpu --disable-gpu-compositing --disable-gpu-rasterization --in-process-gpu --disable-software-rasterizer --renderer-process-limit=1 --js-flags=\"--max-old-space-size=32 --optimize-for-size --lite-mode\" --disable-features=Translate,OptimizationHints,MediaRouter,CalculateNativeWinOcclusion,InterestFeedContentSuggestions,AudioServiceOutOfProcess --enable-features=NetworkServiceInProcess --disable-extensions --disable-component-update --disable-background-networking --disable-speech-api --disable-sync --disable-breakpad --disable-default-apps --disable-domain-reliability --no-pings --mute-audio --disable-dev-shm-usage"
-    );
-
     // Carrega as variáveis de ambiente do arquivo .env (se existir)
     dotenvy::dotenv().ok();
 
     // Parseia os argumentos da linha de comando
     let args: Vec<String> = std::env::args().skip(1).collect();
 
-    // Roteia subcomandos imediatos / help sem precisar subir runtime assíncrono
+    // Roteia subcomandos imediatos / version / help sem precisar subir runtime assíncrono ou GUI
     match args.as_slice() {
+        [flag] if flag == "--version" || flag == "-V" => {
+            println!("checkpoint v{}", env!("CARGO_PKG_VERSION"));
+            return Ok(());
+        }
+        [flag] if flag == "--help" || flag == "-h" => {
+            println!("checkpoint v{}", env!("CARGO_PKG_VERSION"));
+            println!("Backup automático e sincronização em nuvem de saves de jogos.\n");
+            println!("USO:");
+            println!("  checkpoint                       Abre a interface gráfica desktop");
+            println!("  checkpoint --tray                Inicia em modo desktop/bandeja");
+            println!("  checkpoint --version | -V        Exibe a versão instalada");
+            println!("  checkpoint --help    | -h        Exibe esta ajuda");
+            println!("  checkpoint list                  Lista os jogos monitorados");
+            println!("  checkpoint add <nome> <caminho>  Adiciona um jogo manualmente");
+            println!("  checkpoint restore list          Lista os snapshots disponíveis");
+            println!("  checkpoint restore <id>          Restaura um snapshot de save");
+            return Ok(());
+        }
         [restore_cmd, help_flag]
             if restore_cmd == "restore" && (help_flag == "--help" || help_flag == "-h") =>
         {
@@ -53,7 +64,10 @@ fn main() -> anyhow::Result<()> {
     //   2. Bloqueamos ESSA thread (principal) para iniciar o Tauri.
     #[cfg(feature = "desktop")]
     {
-        let should_run_ui = args.is_empty() || args.iter().any(|a| a == "--ui" || a == "ui");
+        let should_run_ui = args.is_empty()
+            || args
+                .iter()
+                .any(|a| a == "--ui" || a == "ui" || a == "--tray");
         if should_run_ui {
             return run_desktop_main(args);
         }
