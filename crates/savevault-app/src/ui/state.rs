@@ -4,7 +4,7 @@
 //! e testável sem dependência de rendering para consumo pela interface gráfica e testes.
 
 use std::collections::VecDeque;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -94,6 +94,25 @@ pub struct IgnoredLocationView {
     pub path: String,
     pub game_name: String,
     pub created_at: String,
+}
+
+/// Resumo de um jogo disponível no catálogo da nuvem (`savevault_manifest.json`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudGameBackupView {
+    pub game_name: String,
+    pub platform: String,
+    pub target_path: String,
+    pub files_count: usize,
+    pub latest_backup_at: String,
+}
+
+/// Resultado de uma restauração completa de jogo a partir da nuvem (Disaster Recovery).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CloudRestoreResult {
+    pub game_name: String,
+    pub files_restored: usize,
+    pub files_failed: usize,
+    pub target_path: String,
 }
 
 /// Arquivo físico descoberto durante varredura manual.
@@ -1671,6 +1690,207 @@ impl DevUiState {
         let conn = self.db.lock().await;
         conn.execute("DELETE FROM ignored_locations WHERE id = ?1", [id])?;
         Ok(())
+    }
+
+    /// Lista os jogos disponíveis no catálogo remoto (`savevault_manifest.json`) da nuvem ativa.
+    pub async fn list_cloud_games(&self) -> Result<Vec<CloudGameBackupView>> {
+        let cfg = self.get_cloud_config().await?;
+        if !cfg.enabled || cfg.local_sync_path.trim().is_empty() {
+            return Ok(vec![]);
+        }
+
+        let provider = savevault_sync::resolve_active_cloud_provider_with_path(
+            &cfg.provider,
+            &self.get_backup_root(),
+            Some(Path::new(&cfg.local_sync_path)),
+        );
+
+        let manifest = match provider.get_manifest().await? {
+            Some(m) => m,
+            None => return Ok(vec![]),
+        };
+
+        // Agrupa entradas por jogo (deduplicando por relative_file_path mantendo versão mais recente)
+        let mut by_game: std::collections::BTreeMap<
+            String,
+            (
+                String,
+                String,
+                std::collections::HashMap<String, savevault_cloud::CloudManifestEntry>,
+                String,
+            ),
+        > = std::collections::BTreeMap::new();
+
+        for entry in manifest.entries {
+            let slot = by_game.entry(entry.game_name.clone()).or_insert_with(|| {
+                (
+                    entry.platform.clone(),
+                    entry.save_location_path.clone(),
+                    std::collections::HashMap::new(),
+                    entry.created_at.clone(),
+                )
+            });
+            if entry.created_at > slot.3 {
+                slot.3 = entry.created_at.clone();
+            }
+            let rel_key = entry.relative_file_path.to_lowercase();
+            let should_replace = slot
+                .2
+                .get(&rel_key)
+                .map(|old| entry.version >= old.version)
+                .unwrap_or(true);
+            if should_replace {
+                slot.2.insert(rel_key, entry);
+            }
+        }
+
+        let views = by_game
+            .into_iter()
+            .map(
+                |(game_name, (platform, target_path, files, latest_backup_at))| {
+                    CloudGameBackupView {
+                        game_name,
+                        platform,
+                        target_path,
+                        files_count: files.len(),
+                        latest_backup_at,
+                    }
+                },
+            )
+            .collect();
+
+        Ok(views)
+    }
+
+    /// Restaura todos os arquivos de save de um jogo diretamente da nuvem (Disaster Recovery),
+    /// criando Safety Backup antes de sobrescrever qualquer arquivo existente no disco.
+    pub async fn restore_game_from_cloud(&self, game_name: &str) -> Result<CloudRestoreResult> {
+        let cfg = self.get_cloud_config().await?;
+        if !cfg.enabled || cfg.local_sync_path.trim().is_empty() {
+            anyhow::bail!("Nenhum provedor de nuvem ativo configurado.");
+        }
+
+        let provider = savevault_sync::resolve_active_cloud_provider_with_path(
+            &cfg.provider,
+            &self.get_backup_root(),
+            Some(Path::new(&cfg.local_sync_path)),
+        );
+
+        let manifest = provider.get_manifest().await?.ok_or_else(|| {
+            anyhow::anyhow!("Catálogo remoto (savevault_manifest.json) não encontrado na nuvem.")
+        })?;
+
+        // Seleciona a versão mais recente de cada arquivo deste jogo
+        let mut latest_files: std::collections::HashMap<
+            String,
+            savevault_cloud::CloudManifestEntry,
+        > = std::collections::HashMap::new();
+        let mut target_root_str = String::new();
+
+        for entry in manifest.entries {
+            if !entry.game_name.eq_ignore_ascii_case(game_name) {
+                continue;
+            }
+            if target_root_str.is_empty() {
+                target_root_str = entry.save_location_path.clone();
+            }
+            let rel_key = entry.relative_file_path.to_lowercase();
+            let should_replace = latest_files
+                .get(&rel_key)
+                .map(|old| entry.version >= old.version)
+                .unwrap_or(true);
+            if should_replace {
+                latest_files.insert(rel_key, entry);
+            }
+        }
+
+        if latest_files.is_empty() {
+            anyhow::bail!("Nenhum backup encontrado na nuvem para '{}'.", game_name);
+        }
+
+        let mut files_restored = 0usize;
+        let mut files_failed = 0usize;
+
+        for (_, entry) in latest_files {
+            // Proteção contra path traversal
+            let rel_norm = entry.relative_file_path.replace('\\', "/");
+            if rel_norm.contains("..") || rel_norm.starts_with('/') || rel_norm.contains(':') {
+                files_failed += 1;
+                continue;
+            }
+
+            let target_root = PathBuf::from(&entry.save_location_path);
+            let dest_path = target_root.join(rel_norm.replace('/', std::path::MAIN_SEPARATOR_STR));
+            if !dest_path.starts_with(&target_root) {
+                files_failed += 1;
+                continue;
+            }
+
+            if let Some(parent) = dest_path.parent() {
+                if tokio::fs::create_dir_all(parent).await.is_err() {
+                    files_failed += 1;
+                    continue;
+                }
+            }
+
+            // Safety Backup se já existir arquivo no destino
+            if dest_path.exists() {
+                if let Some(fname) = dest_path.file_name() {
+                    let safety_name = format!(
+                        "{}.savevault_safety_{}",
+                        fname.to_string_lossy(),
+                        Uuid::new_v4().simple()
+                    );
+                    let safety_path = dest_path
+                        .parent()
+                        .unwrap_or_else(|| Path::new("."))
+                        .join(safety_name);
+                    let _ = tokio::fs::copy(&dest_path, &safety_path).await;
+                }
+            }
+
+            // Download atômico via arquivo temporário
+            let tmp_path =
+                dest_path.with_extension(format!("cloud_tmp_{}", Uuid::new_v4().simple()));
+            let dl_res = provider
+                .download_by_path(&entry.cloud_path, &tmp_path)
+                .await;
+            match dl_res {
+                Ok(()) => {
+                    if tokio::fs::rename(&tmp_path, &dest_path).await.is_ok() {
+                        files_restored += 1;
+                    } else {
+                        let _ = tokio::fs::remove_file(&tmp_path).await;
+                        files_failed += 1;
+                    }
+                }
+                Err(_) => {
+                    let _ = tokio::fs::remove_file(&tmp_path).await;
+                    files_failed += 1;
+                }
+            }
+        }
+
+        self.record_event(
+            if files_failed == 0 {
+                DevUiEventLevel::Success
+            } else {
+                DevUiEventLevel::Warning
+            },
+            format!(
+                "Restauração da nuvem para '{}': {} arquivo(s) restaurado(s), {} falha(s)",
+                game_name, files_restored, files_failed
+            ),
+            Some(target_root_str.clone()),
+        )
+        .await;
+
+        Ok(CloudRestoreResult {
+            game_name: game_name.to_string(),
+            files_restored,
+            files_failed,
+            target_path: target_root_str,
+        })
     }
 
     /// Retorna as configurações atuais de nuvem com auto-detecção de OneDrive e serviços locais.

@@ -8,9 +8,9 @@ use tauri::{
 use uuid::Uuid;
 
 use crate::ui::state::{
-    CleanResult, CloudConfigView, DashboardSummary, DevUiState, ExportResult, IgnoredLocationView,
-    LocationView, OptimizationResult, ReconciliationView, RestoreApiResponse, SafetyBackupGroup,
-    SnapshotView,
+    CleanResult, CloudConfigView, CloudGameBackupView, CloudRestoreResult, DashboardSummary,
+    DevUiState, ExportResult, IgnoredLocationView, LocationView, OptimizationResult,
+    ReconciliationView, RestoreApiResponse, SafetyBackupGroup, SnapshotView,
 };
 use savevault_core::config::Config;
 
@@ -413,6 +413,24 @@ pub async fn get_cloud_config(
 }
 
 #[tauri::command]
+pub async fn list_cloud_games(
+    state: State<'_, Arc<DevUiState>>,
+) -> Result<Vec<CloudGameBackupView>, String> {
+    state.list_cloud_games().await.map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn restore_game_from_cloud(
+    state: State<'_, Arc<DevUiState>>,
+    game_name: String,
+) -> Result<CloudRestoreResult, String> {
+    state
+        .restore_game_from_cloud(&game_name)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn update_cloud_config(
     state: State<'_, Arc<DevUiState>>,
     provider: Option<String>,
@@ -478,6 +496,8 @@ pub fn run_tauri_app(state: Arc<DevUiState>) -> anyhow::Result<()> {
             optimize_database,
             export_backup_zip,
             get_cloud_config,
+            list_cloud_games,
+            restore_game_from_cloud,
             update_cloud_config,
             resolve_game_cover,
         ])

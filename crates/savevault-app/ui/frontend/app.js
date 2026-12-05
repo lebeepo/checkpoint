@@ -81,6 +81,16 @@ document.addEventListener("click", (event) => {
             }
             break;
         }
+        case "refresh-cloud-games":
+            loadCloudCatalog();
+            break;
+        case "restore-from-cloud": {
+            const gName = actionEl.dataset.gameName || "";
+            if (gName) {
+                window.handleRestoreGameFromCloud?.(gName, actionEl);
+            }
+            break;
+        }
         case "open-cloud-modal":
             window.openCloudModal?.();
             break;
@@ -1244,15 +1254,80 @@ async function loadNuvem() {
                 </div>
             </div>
             <h3 style="font-size:13px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;margin:4px 0 10px 2px;">Escolher Provedor de Nuvem</h3>
-            <div style="display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;flex-direction:column;gap:10px;margin-bottom:20px;">
                 ${gdriveCard}
                 ${oneDriveCard}
                 ${customCard}
+            </div>
+            <div style="display:flex;align-items:center;justify-content:space-between;margin:4px 0 10px 2px;">
+                <h3 style="font-size:13px;font-weight:600;color:#94a3b8;text-transform:uppercase;letter-spacing:0.04em;">Backups na Nuvem (Restaurar em Novo PC)</h3>
+                <button type="button" class="btn-secondary" style="font-size:11.5px;padding:4px 10px;" data-action="refresh-cloud-games">Atualizar Catálogo</button>
+            </div>
+            <div id="cloud-catalog-list" style="display:flex;flex-direction:column;gap:8px;">
+                <p style="font-size:12.5px;color:#94a3b8;">Carregando catálogo da nuvem...</p>
             </div>`;
+        loadCloudCatalog();
     } catch (e) {
         container.innerHTML = `<p style="font-size:13px;color:#ef4444;">Erro ao carregar status da nuvem: ${escapeHtml(e)}</p>`;
     }
 }
+
+async function loadCloudCatalog() {
+    const listEl = document.getElementById("cloud-catalog-list");
+    if (!listEl) return;
+    try {
+        const games = await invoke("list_cloud_games");
+        if (!games || games.length === 0) {
+            listEl.innerHTML = `<div class="content-card" style="padding:14px 16px;"><p style="font-size:12.5px;color:#94a3b8;">Nenhum backup encontrado ainda no catálogo remoto (<code>savevault_manifest.json</code>). Assim que o primeiro backup for enviado para a nuvem, seus jogos aparecerão aqui prontos para restauração em qualquer PC.</p></div>`;
+            return;
+        }
+        listEl.innerHTML = games.map(g => `
+            <div class="content-card" style="padding:14px 16px;display:flex;align-items:center;justify-content:space-between;gap:12px;">
+                <div style="min-width:0;">
+                    <p style="font-size:14px;font-weight:600;" class="game-name">${escapeHtml(g.game_name)}</p>
+                    <p class="game-subtext" style="font-size:12px;margin-top:2px;">${Number(g.files_count ?? 0)} arquivo(s) na nuvem · Último envio ${escapeHtml(timeAgo(g.latest_backup_at))}</p>
+                    <p class="game-subtext" style="font-size:11px;font-family:ui-monospace, monospace;margin-top:2px;word-break:break-all;">Destino: ${escapeHtml(g.target_path)}</p>
+                </div>
+                <button type="button" class="btn-primary" style="font-size:12px;padding:7px 14px;flex-shrink:0;" data-action="restore-from-cloud" data-game-name="${escapeHtml(g.game_name)}">
+                    Restaurar da Nuvem
+                </button>
+            </div>
+        `).join("");
+    } catch (e) {
+        listEl.innerHTML = `<p style="font-size:12.5px;color:#ef4444;">Erro ao ler catálogo da nuvem: ${escapeHtml(e)}</p>`;
+    }
+}
+
+window.handleRestoreGameFromCloud = async function(gameName, btnEl) {
+    const confirmed = await showConfirmDialog(
+        `Restaurar "${gameName}" da Nuvem`,
+        `Deseja baixar e restaurar todos os arquivos de save de "${gameName}" diretamente da nuvem para este computador?\n\nFique tranquilo: se já existir algum save local na pasta de destino, um Safety Backup será criado automaticamente antes da substituição.`
+    );
+    if (!confirmed) return;
+
+    const origText = btnEl ? btnEl.textContent : "";
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.textContent = "Restaurando...";
+    }
+    try {
+        const res = await invoke("restore_game_from_cloud", { gameName });
+        if (res.files_failed === 0) {
+            showToast(`"${res.game_name}" restaurado da nuvem! ${res.files_restored} arquivo(s) gravado(s) com segurança.`, "success");
+        } else {
+            showToast(`Restauração parcial de "${res.game_name}": ${res.files_restored} restaurado(s), ${res.files_failed} falha(s).`, "error");
+        }
+        await loadInicio();
+        await loadJogos();
+    } catch (e) {
+        showToast(`Erro ao restaurar da nuvem: ${e}`, "error");
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.textContent = origText || "Restaurar da Nuvem";
+        }
+    }
+};
 
 window.activateCloudProvider = async function(provider, folderPath) {
     try {
