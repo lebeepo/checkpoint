@@ -23,7 +23,7 @@ If applicable, add screenshots or screen recordings to help explain your problem
 
 ## 💻 Environment
 - **OS:** Windows 10 / Windows 11 (build version: )
-- **checkpoint Version:** (e.g. v0.9.1 or commit SHA)
+- **checkpoint Version:** (e.g. v1.0.0 or commit SHA)
 - **Affected Game(s):** (e.g. Street Fighter 6, Elden Ring, Sekiro)
 - **Platform:** Steam / GOG / Emulator / Generic
 

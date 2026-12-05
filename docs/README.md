@@ -1,6 +1,6 @@
 # 🎮 checkpoint — Documentação Técnica & Guia de Desenvolvimento
 
-Bem-vindo à documentação oficial do **checkpoint** (versão `v0.9.1`).  
+Bem-vindo à documentação oficial do **checkpoint** (versão `v1.0.0`).  
 Este conjunto de documentos foi elaborado para desenvolvedores, arquitetos de software e contribuidores que desejam entender, estender ou manter o ecossistema do **checkpoint**.
 
 ---
@@ -28,7 +28,7 @@ A documentação está subdividida em guias temáticos para facilitar a navegaç
 | **[Frontend & Contrato IPC](FRONTEND_AND_IPC.md)** | Camada Desktop Tauri v2 do checkpoint, catálogo completo dos 24 comandos IPC, gerenciamento de estado (`DevUiState`), design system, modais e poda de memória. |
 | **[Guia do Desenvolvedor & Contribuidor](DEVELOPMENT_GUIDE.md)** | Como configurar o ambiente, compilar (Desktop vs. Headless), rodar a suíte de testes, adicionar novos detectores de jogos e novos provedores de nuvem. |
 | **[Especificação & Requisitos](SPECIFICATION.md)** | Especificação canônica do produto checkpoint, proposta de valor, regras de negócio e limites de escopo. |
-| **[Status do Projeto & Roadmap](PROJECT_STATUS.md)** | Relatório do estado atual de entrega (`v0.9.1`), auditoria de qualidade, correções recentes e próximos passos. |
+| **[Status do Projeto & Roadmap](PROJECT_STATUS.md)** | Relatório do estado atual de entrega (`v1.0.0`), auditoria de qualidade, correções recentes e próximos passos. |
 
 ---
 

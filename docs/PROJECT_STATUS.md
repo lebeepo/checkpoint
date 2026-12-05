@@ -1,6 +1,6 @@
 # 📊 Relatório de Implementação e Status do Projeto — checkpoint
 
-**Versão Atual:** v0.9.1 (Release Candidate)  
+**Versão Atual:** v1.0.0 (Estável)  
 **Data do Relatório:** Outubro 2026  
 **Status do Projeto:** Pipeline Core + Interface Desktop Tauri v2 + System Tray + Multi-Cloud (Google Drive & OneDrive) + Single-File Saves + Monitoramento Otimizado + Camadas Latest/Daily de Restauração Segura
 
