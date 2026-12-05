@@ -1,159 +1,107 @@
-# checkpoint 🎮
-
-<div align="center">
+# checkpoint
 
 [![CI](https://github.com/pedrojunior01/checkpoint/actions/workflows/ci.yml/badge.svg)](https://github.com/pedrojunior01/checkpoint/actions/workflows/ci.yml)
-[![Release](https://github.com/pedrojunior01/checkpoint/actions/workflows/release.yml/badge.svg)](https://github.com/pedrojunior01/checkpoint/releases)
-[![Rust](https://img.shields.io/badge/rust-1.75%2B-orange.svg)](https://www.rust-lang.org)
-[![Tauri](https://img.shields.io/badge/tauri-v2-blue.svg)](https://v2.tauri.app)
-[![Platform](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d7.svg)](https://microsoft.com/windows)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Release](https://img.shields.io/github/v/release/pedrojunior01/checkpoint)](https://github.com/pedrojunior01/checkpoint/releases/latest)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**[English](README.md) | Português (Brasil)**
+[English](README.md) | Português (Brasil)
 
-<p align="center">
-  <b>Motor inteligente de backup automático e sincronização de saves de jogos para Windows.</b><br>
-  Escrito 100% em <b>Rust</b> com interface Desktop nativa via <b>Tauri v2</b>, consumo ultraleve (<b>15MB a 25MB RAM</b>), residência silenciosa na bandeja do sistema (<i>System Tray</i>) e suporte híbrido à nuvem (<b>Google Drive</b> e <b>Microsoft OneDrive</b>).
-</p>
+Aplicativo desktop para Windows de backup automático e sincronização em nuvem de saves de jogos, escrito em Rust com interface Tauri v2.
 
-</div>
+![Interface do checkpoint](docs/assets/dashboard.jpg)
 
----
+## Visão Geral
 
-## 🚀 O que é o checkpoint?
+O `checkpoint` roda em segundo plano na bandeja do Windows, detecta jogos instalados e suas pastas de save, acompanha gravações em tempo real e mantém cópias versionadas sincronizadas com a sua pasta na nuvem.
 
-O **checkpoint** opera silenciosamente em segundo plano enquanto você joga, com uma missão simples: **garantir que nenhum minuto do seu progresso seja perdido**.
+- **Detecção multiplataforma:** Encontra jogos da Steam, Epic Games, Xbox / Game Pass, GOG Galaxy, EA, Ubisoft e emuladores usando o manifesto do Ludusavi (com cache local via ETag/304 e índice rápido para Windows), além de permitir adicionar qualquer pasta manualmente.
+- **Monitoramento em tempo real:** Observa diretórios de save via `ReadDirectoryChangesW` com debounce adaptativo, tolerância a arquivos travados pelo jogo e filtro de caches temporários.
+- **Preservação de subpastas e slots:** Mantém a estrutura original de pastas de saves com múltiplos slots (como `AutoSave-0\sav.dat`, `ManualSave-1\sav.dat`) sem sobrescrever arquivos.
+- **Snapshots com deduplicação:** Usa hash BLAKE3 em streaming e mantém duas camadas de restauração (`latest` e `daily`) indexadas em SQLite local.
+- **Restauração segura:** Cria automaticamente um safety backup do save atual antes de restaurar uma versão anterior com substituição atômica.
+- **Nuvem organizada e recuperação em novo PC:** Sincroniza para Google Drive, OneDrive ou pasta personalizada em `<NomeDoJogo>/latest/...`, permitindo restaurar jogos inteiros em outro computador pela aba Nuvem.
+- **Jogos ignorados e logs:** Jogos removidos do monitoramento podem ser gerenciados e reativados em Configurações, e os logs de execução ficam em `%APPDATA%\checkpoint\logs\checkpoint.log` com rotação automática a cada 5 MB.
 
-Ele detecta seus jogos instalados e seus respectivos diretórios de save, monitora gravações em tempo real com debouncing inteligente, calcula hashes criptográficos **BLAKE3** para eliminar duplicações, armazena snapshots locais versionados em duas camadas de segurança (**Latest** e **Daily**) e sincroniza tudo de forma transacional com a nuvem (Google Drive e Microsoft OneDrive).
+## Download
 
----
+Os binários pré-compilados para Windows x64 estão disponíveis na página de [Releases](https://github.com/pedrojunior01/checkpoint/releases/latest):
 
-## ✨ Funcionalidades Principais
+- `checkpoint-setup-v1.0.0.exe` — Instalador para Windows (Inno Setup, com opção de iniciar com o Windows)
+- `checkpoint-v1.0.0-windows-x64.zip` — Versão portátil
+- `checkpoint-v1.0.0-windows-x64.zip.sha256` — Checksum SHA-256
 
-| Recurso | Descrição |
-| :--- | :--- |
-| 🔍 **Discovery Multilocalizador** | Identifica jogos via Steam (`.acf`/`.vdf`), GOG Galaxy (Registro 32/64-bit), emuladores (Dolphin, PCSX2, PPSSPP, RetroArch) e heurística restrita a diretórios autênticos de save. |
-| 📖 **Catálogo Ludusavi (+53.000 Jogos)** | Mapeamento automático de caminhos de save com resolução de variáveis Win32 (`<winAppData>`, `<winDocuments>`, etc.). |
-| 🖼️ **Capas em Alta Definição (600x900)** | Resolução oficial de artes verticais da Steam tanto para títulos de biblioteca quanto para jogos genéricos via Steam Store Search API e cache persistente (`steam_covers.json`). |
-| 🧹 **Filtro Inteligente Anti-Ruído** | Poda preventiva de caches transitórios de engines (arquivos `.DDS`, subpastas `cache`, `CrashDumps`, `shadercache`, `.crash`), evitando falsas notificações e spam no banco de dados. |
-| 👁️ **Monitoramento Não-Bloqueante** | Watcher Win32 (`ReadDirectoryChangesW`) com debouncing adaptativo e tolerância nativa a travas de escrita de jogos (`ERROR_SHARING_VIOLATION`). |
-| 🔐 **Integridade Criptográfica BLAKE3** | Cálculo de hash em streaming constante $O(1)$ de RAM (blocos de 64 KB) com deduplicação perfeita (*zero duplication*). |
-| 🛡️ **Camadas de Proteção Latest & Daily** | Preserva o save mais recente em tempo real (**Latest**) e cria automaticamente um marco de segurança diário (**Daily**) caso a sessão de hoje corrompa o progresso. |
-| ☁️ **Nuvem Híbrida & Disaster Recovery** | Sincronização automática para Google Drive (`G:\Meu Drive\checkpoint`) e Microsoft OneDrive, com manifesto central (`savevault_manifest.json`) para restaurar tudo em computadores novos. |
-| 🖥️ **Interface Desktop Nativa (Tauri v2)** | UI moderna frameless, temas claro e escuro, sem dependência de Node.js em produção, operando na bandeja do sistema (*System Tray*). |
-| ⚡ **Otimização de RAM (15MB - 25MB)** | Poda ativa de memória Working Set (`SetProcessWorkingSetSize`) do processo principal e subprocessos da WebView2 ao minimizar ou ficar ocioso. |
-| 🛡️ **Restauração Segura em 4 Etapas** | Geração obrigatória de **Safety Backups** (`.savevault_safety_*`) antes de tocar no arquivo ativo, com substituição atômica Win32 (`MoveFileExW`). |
-| 🚫 **Gerenciamento de Jogos & Blacklist** | Exclusão individual de jogos indesejados diretamente no modal do jogo com memorização em blacklist para evitar re-detecção indevida. |
+### Requisitos
 
----
+- Windows 10 (build 19041+) ou Windows 11 x64
+- WebView2 Runtime (já incluído no Windows 10/11)
 
-## 📋 Requisitos
+## Compilação a partir do Código-Fonte
 
-* **Sistema Operacional:** Windows 10 (Build 19041+) ou Windows 11 x64.
-* **Rust:** 1.75+ com toolchain MSVC (`stable-x86_64-pc-windows-msvc`).
-* **WebView2 Runtime:** Já instalado nativamente no Windows 10/11.
-
----
-
-## ⚡ Instalação & Compilação
-
-Clone o repositório e compile o projeto com o Cargo:
+Requer Rust 1.75+ (toolchain MSVC recomendada no Windows).
 
 ```powershell
 git clone https://github.com/pedrojunior01/checkpoint.git
 cd checkpoint
-```
 
-### 1. Executar a Interface Desktop (Modo Padrão)
-A feature `desktop` já vem habilitada por padrão:
-```powershell
+# Executar a interface desktop (feature padrão: desktop)
 cargo run -p savevault-app
-```
 
-### 2. Compilar o Binário Release Standalone Otimizado
-```powershell
+# Compilar binário release otimizado (target\release\checkpoint.exe)
 cargo build -p savevault-app --release
-```
-O executável final independente será gerado em:
-```
-target\release\checkpoint.exe
-```
 
-### 3. Executar em Modo Headless (Sem Interface Gráfica / CLI)
-Para servidores, terminais puros ou automações:
-```powershell
-# Executa apenas a varredura e imprime o relatório formatado
-cargo run -p savevault-app --bin scan_report
-
-# Executa o daemon contínuo em segundo plano no terminal
-cargo run -p savevault-app --no-default-features
-```
-
----
-
-## 🧪 Bateria de Testes Automatizados
-
-O projeto conta com mais de 240 testes cobrindo todos os fluxos críticos de persistência, concorrência, caminhos Windows e sincronização:
-
-```powershell
+# Rodar a suíte de testes
 cargo test --workspace
 ```
 
----
+### Uso via CLI e Modo Headless
 
-## 📁 Estrutura do Workspace Cargo
-
-O ecossistema é particionado em 8 crates modulares altamente coesos e desacoplados:
-
+```powershell
+checkpoint --version
+checkpoint --help
+checkpoint list
+checkpoint add "Nome do Jogo" "C:\Caminho\Dos\Saves"
+checkpoint restore list
+checkpoint restore <id-do-snapshot>
 ```
+
+Para compilar ou rodar sem a interface gráfica:
+
+```powershell
+cargo run -p savevault-app --no-default-features
+cargo run -p savevault-app --bin scan_report
+```
+
+## Estrutura do Workspace
+
+```text
 checkpoint/
 ├── crates/
-│   ├── savevault-core/       # Modelos canônicos de domínio, caminhos Windows e autostart
-│   ├── savevault-db/         # Persistência SQLite bundled em modo WAL com migrações
-│   ├── savevault-discovery/  # Detectores Steam, GOG, Emuladores, Heurística e Ludusavi
-│   ├── savevault-monitor/    # Watcher notify, debouncer, checagem de estabilidade e poda de cache
-│   ├── savevault-backup/     # Hashing BLAKE3 em streaming e gerenciador de snapshots
-│   ├── savevault-cloud/      # Abstração de nuvem, pastas locais (OneDrive/GDrive) e OAuth 2.0
-│   ├── savevault-sync/       # Motor assíncrono transacional de sincronização com retry
-│   └── savevault-app/        # Executável checkpoint.exe, Tauri v2 Desktop, IPC e CLI
-├── docs/                     # Documentação técnica e guias de arquitetura
-│   ├── ARCHITECTURE.md       # Diagrama de pipeline ponta a ponta e concorrência
-│   ├── CRATES_GUIDE.md       # Análise técnica aprofundada dos 8 crates
-│   ├── DATABASE_SCHEMA.md    # Esquema SQLite, migrações e chaves CASCADE
-│   ├── DEVELOPMENT_GUIDE.md  # Guia para novos desenvolvedores e boas práticas
-│   ├── FRONTEND_AND_IPC.md   # Catálogo completo dos 24 comandos IPC e design system
-│   ├── PROJECT_STATUS.md     # Relatório de status e histórico de correções
-│   ├── README.md             # Índice da documentação técnica
-│   └── SPECIFICATION.md      # Especificação funcional e regras de negócio
-└── Cargo.toml                # Workspace Cargo raiz
+│   ├── savevault-core/       # Modelos de domínio, configuração, caminhos Windows e autostart
+│   ├── savevault-db/         # SQLite embarcado (modo WAL) e migrações
+│   ├── savevault-discovery/  # Detectores de lojas/emuladores, cache Ludusavi e heurísticas
+│   ├── savevault-monitor/    # Watcher de sistema de arquivos, debounce e filtro de ruído
+│   ├── savevault-backup/     # Hash BLAKE3 em streaming, snapshots e restauração segura
+│   ├── savevault-cloud/      # Detecção de pastas na nuvem e OAuth 2.0 (PKCE) para Drive/OneDrive
+│   ├── savevault-sync/       # Fila assíncrona transacional de sincronização com backoff
+│   └── savevault-app/        # App desktop (Tauri v2), comandos IPC, CLI e scan_report
+├── docs/                     # Arquitetura, esquema do banco, contrato IPC e guia de dev
+├── installer/                # Script do Inno Setup (checkpoint.iss)
+└── scripts/                  # Script de empacotamento de release (package-release.ps1)
 ```
 
----
+## Documentação
 
-## 🤝 Como Contribuir
+- [Arquitetura](docs/ARCHITECTURE.md)
+- [Guia dos Crates](docs/CRATES_GUIDE.md)
+- [Frontend e IPC](docs/FRONTEND_AND_IPC.md)
+- [Esquema do Banco de Dados](docs/DATABASE_SCHEMA.md)
+- [Guia de Desenvolvimento](docs/DEVELOPMENT_GUIDE.md)
+- [Status do Projeto](docs/PROJECT_STATUS.md)
 
-Contribuições são muito bem-vindas! Se você deseja contribuir com código, novos detectores de jogos, melhorias na interface ou traduções:
+## Contribuição
 
-1. Leia nosso [Guia de Contribuição (CONTRIBUTING.md)](CONTRIBUTING.md).
-2. Respeite nosso [Código de Conduta (CODE_OF_CONDUCT.md)](CODE_OF_CONDUCT.md).
-3. Abra uma issue para discutir novas funcionalidades ou envie diretamente um Pull Request.
+Consulte [CONTRIBUTING.md](CONTRIBUTING.md) e [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
 
----
+## Licença
 
-## 📖 Documentação Completa
-
-Para aprofundar nos detalhes de implementação, consulte a pasta [`docs/`](docs/):
-
-* [🏛️ Arquitetura do Sistema](docs/ARCHITECTURE.md)
-* [📦 Guia Detalhado dos Crates](docs/CRATES_GUIDE.md)
-* [🖥️ Frontend & Contrato IPC](docs/FRONTEND_AND_IPC.md)
-* [🗄️ Esquema do Banco de Dados](docs/DATABASE_SCHEMA.md)
-* [🛠️ Guia do Desenvolvedor](docs/DEVELOPMENT_GUIDE.md)
-* [📊 Status do Projeto & Roadmap](docs/PROJECT_STATUS.md)
-
----
-
-## 📄 Licença
-
-Distribuído sob a licença **MIT**. Consulte o arquivo [LICENSE](LICENSE) para mais detalhes.
-
+MIT — consulte [LICENSE](LICENSE).
