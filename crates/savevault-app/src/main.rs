@@ -9,6 +9,11 @@
 //! checkpoint list                # Lista todos os jogos cadastrados no banco
 //! ```
 
+#![cfg_attr(
+    all(target_os = "windows", feature = "desktop"),
+    windows_subsystem = "windows"
+)]
+
 use savevault_core::config::Config;
 use savevault_db::{
     repositories::{GamesRepo, SaveLocationsRepo},
@@ -22,6 +27,24 @@ fn main() -> anyhow::Result<()> {
 
     // Parseia os argumentos da linha de comando
     let args: Vec<String> = std::env::args().skip(1).collect();
+
+    // Quando compilado com windows_subsystem = "windows", não abre janela CMD ao clicar no .exe.
+    // Porém, se o usuário chamar comandos CLI no PowerShell/CMD (ex.: --version, --help, list),
+    // anexamos ao console pai para que a saída continue visível no terminal.
+    #[cfg(all(target_os = "windows", feature = "desktop"))]
+    {
+        let is_cli_invocation = !args.is_empty()
+            && !args
+                .iter()
+                .any(|a| a == "--ui" || a == "ui" || a == "--tray");
+        if is_cli_invocation {
+            unsafe {
+                windows_sys::Win32::System::Console::AttachConsole(
+                    windows_sys::Win32::System::Console::ATTACH_PARENT_PROCESS,
+                );
+            }
+        }
+    }
 
     // Roteia subcomandos imediatos / version / help sem precisar subir runtime assíncrono ou GUI
     match args.as_slice() {

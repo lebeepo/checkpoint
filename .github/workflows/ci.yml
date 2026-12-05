@@ -118,11 +118,11 @@ jobs:
           Write-Host "  - $($setup.Name) ($([math]::Round($setup.Length / 1MB, 2)) MB)"
 
           Write-Host "`nExecutando smoke tests na VM Windows limpa..." -ForegroundColor Cyan
-          & $exe --version
-          if ($LASTEXITCODE -ne 0) { throw "checkpoint.exe --version falhou (exit $LASTEXITCODE)" }
+          $pVer = Start-Process -FilePath $exe -ArgumentList "--version" -Wait -PassThru
+          if ($pVer.ExitCode -ne 0) { throw "checkpoint.exe --version falhou (exit $($pVer.ExitCode))" }
 
-          & $exe --help
-          if ($LASTEXITCODE -ne 0) { throw "checkpoint.exe --help falhou (exit $LASTEXITCODE)" }
+          $pHelp = Start-Process -FilePath $exe -ArgumentList "--help" -Wait -PassThru
+          if ($pHelp.ExitCode -ne 0) { throw "checkpoint.exe --help falhou (exit $($pHelp.ExitCode))" }
 
           & $scan
           if ($LASTEXITCODE -ne 0) { throw "scan_report.exe falhou (exit $LASTEXITCODE)" }
