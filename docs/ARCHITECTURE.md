@@ -63,7 +63,7 @@ flowchart TD
 3. **Ludusavi Manifest Integration:** Cruza o AppID/Product ID ou o título com o manifesto do Ludusavi (~17MB, +53.000 jogos), expandindo variáveis Windows (`<winAppData>`, `<winDocuments>`).
 4. **Normalização Lógica Windows:** Os caminhos são limpos de prefixos estendidos Win32 (`\\?\`, `\\?\UNC\`) e normalizados sem consultar o disco físico.
 5. **Persistência Idempotente:** Registra o jogo e locais no SQLite via `SaveLocationsRepo::upsert`, preservando UUIDs caso a localização já tenha sido registrada previamente.
-6. **Resolução de Capas em Alta Definição:** Durante a descoberta e renderização na interface, títulos com AppID recebem a arte vertical oficial da CDN Steam (600x900). Títulos genéricos sem AppID passam pelo pipeline de equivalências determinísticas (`map_game_name_to_steam_id`) ou busca dinâmica na Steam Store Search API (`resolve_cover_by_name`), com cache persistente em `%APPDATA%\SaveVault\steam_covers.json`.
+6. **Resolução de Capas:** Durante a descoberta e renderização na interface, títulos com AppID recebem a arte oficial da CDN Steam. Títulos genéricos sem AppID passam pelo pipeline de equivalências determinísticas (`map_game_name_to_steam_id`) ou busca dinâmica na Steam Store Search API (`resolve_cover_by_name`), com cache persistente em `%APPDATA%\checkpoint\steam_covers.json`.
 
 ### Estágio 2: Monitoramento em Tempo Real & Estabilização (Monitor)
 1. **Watcher Dinâmico:** Usa a crate `notify` sobre a API nativa `ReadDirectoryChangesW`. Se o diretório do save ainda não existe no disco (jogo nunca foi aberto), monitora a pasta pai e promove para o local de save no momento em que ele é criado pelo jogo.
@@ -77,7 +77,7 @@ flowchart TD
 ### Estágio 3: Hashing, Snapshotting & Deduplicação (Backup)
 1. **Cálculo de Assinatura BLAKE3:** O arquivo é lido assincronamente através de streaming em blocos fixos de 64 KB, garantindo consumo de memória $O(1)$ mesmo para arquivos de centenas de megabytes.
 2. **Deduplicação Perfeita:** O hash resultante é comparado com o hash registrado na tabela `files` do SQLite. Se o hash for idêntico (ex: o jogo regravou o save com o mesmo progresso), a operação termina sem criar arquivos adicionais no disco.
-3. **Criação de Snapshot Particionado:** Se o hash for novo, o arquivo é copiado para o diretório de backups local (`<backup_root>/<game>/latest/<filename>` e `<daily>/<filename>`).
+3. **Criação de Snapshot Particionado com Preservação de Subpastas:** Se o hash for novo, o arquivo é copiado preservando o caminho relativo à pasta de save (`<backup_root>/<game>/latest/<relative_path>` e `<daily>/<relative_path>`), evitando sobrescrita em jogos com múltiplos slots (ex.: `AutoSave-0\sav.dat`, `ManualSave-1\sav.dat`).
 4. **Transação Atômica no Banco:** Em uma única transação SQLite:
    - Atualiza `files` com o novo hash e tamanho.
    - Insere a versão $N+1$ em `backups`.
@@ -130,7 +130,8 @@ O checkpoint foi projetado para contornar uma restrição arquitetural essencial
 | **Queda de internet durante upload em nuvem** | O `SyncEngine` implementa backoff exponencial (até 5 tentativas). O arquivo permanece na fila `sync_queue` com status `pending` até restabelecimento da rede. |
 | **App fechado enquanto o usuário jogava** | O **Reconciler Periódico** executa no início de cada sessão, comparando o hash de cada save do disco contra o banco e gerando os snapshots das partidas realizadas offline. |
 | **Spam de caches/shaders pelo jogo (ex: `.DDS` em `CACHE`)** | O pipeline filtra pastas de cache relativas à raiz e extensões gráficas transitórias tanto no scanner quanto no watcher, evitando falsas notificações e poluição no disco/nuvem. |
-| **Duplo clique acidental no executável** | Um `CreateMutexW` nomeado (`Local\SaveVault_checkpoint_Mutex`) garante que apenas uma instância execute por sessão de usuário. |
+| **Duplo clique acidental no executável** | Um `CreateMutexW` nomeado (`Local\checkpoint_Mutex`) garante que apenas uma instância execute por sessão de usuário. |
+| **Diagnóstico sem janela de console** | O executável desktop usa `windows_subsystem = "windows"` e grava logs contínuos em `%APPDATA%\checkpoint\logs\checkpoint.log` (rotação automática em 5 MB), mantendo `AttachConsole` para chamadas CLI (`--version`, `--help`, `list`, `restore`). |
 
 ---
 

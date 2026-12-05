@@ -83,7 +83,7 @@ A tabela `__migrations` armazena o histórico em ordem cronológica:
 ## 3. `savevault-discovery`
 
 * **Caminho:** `crates/savevault-discovery`
-* **Dependências Externas Principais:** `winreg`, `serde_yaml`, `reqwest`, `savevault-core`
+* **Dependências Externas Principais:** `winreg`, `serde_yaml_ng`, `reqwest`, `savevault-core`
 
 ### Responsabilidade
 Motor de detecção de jogos e localização de saves. Identifica os títulos instalados no sistema operacional e localiza onde seus saves são gravados através de múltiplos detectores especializados e cruzamento com a base aberta do Ludusavi Manifest (+53.000 títulos).
@@ -102,8 +102,9 @@ Motor de detecção de jogos e localização de saves. Identifica os títulos in
   * Exige $\ge 2$ arquivos de save típicos (`.sav`, `.dat`, `.save`, `.sg*`, `.slot`) ou nomes indicadores de progresso (`save01`, `quicksave`).
   * Blacklist extensiva contra diretórios de sistema, drivers, navegadores e ferramentas de desenvolvimento.
 * **Ludusavi Manifest Integration (`ludusavi/` e `manifest/`):**
-  * Faz download assíncrono do YAML oficial com cache local de 7 dias.
-  * O `PathResolver` expande placeholders Win32 (`<winAppData>`, `<winDocuments>`, etc.) e IDs de usuário Steam (`<storeUserId>`), rejeitando placeholders de outros sistemas operacionais.
+  * Faz download assíncrono do YAML oficial com cache HTTP condicional (`ETag` / `304 Not Modified`) e gera um índice JSON pré-filtrado para Windows (`manifest.win_index.json`), reduzindo o carregamento de ~7,5s para ~0,1s.
+  * Executa varredura reversa (`scan_existing_games`) para localizar jogos instalados fora da Steam/GOG (Epic Games, Xbox/Game Pass, EA, Ubisoft e DRM-free).
+  * O `PathResolver` expande placeholders Win32 (`<winAppData>`, `<winLocalAppData>`, `<winLocalAppDataLow>`, `<winDocuments>`, `<winPublic>`, `<winProgramData>`, etc.) e IDs de usuário Steam (`<storeUserId>`), rejeitando placeholders de outros sistemas operacionais.
   * Proteção de identidade: se um jogo possui Store ID (Steam/GOG), recusa casamentos nominais caso o manifesto aponte para um jogo com Store ID divergente.
 
 ---
@@ -152,7 +153,7 @@ Motor criptográfico e gerenciador de snapshots locais. Realiza cálculo determi
   * `hash_file(path)`: Lê o arquivo em chunks de 64 KB (`[0u8; 65536]`) através de `tokio::io::AsyncReadExt::read`.
   * Garante uso constante de memória RAM ($O(1)$) independentemente do tamanho do arquivo.
 * **Estrutura de Snapshots Particionados (`snapshot.rs`):**
-  * Armazena versões sob `<backup_root>/<sanitized_game>/latest/<filename>` e `<daily>/<filename>` (atualizado no máximo uma vez por dia por data local).
+  * Armazena versões preservando subpastas relativas sob `<backup_root>/<sanitized_game>/latest/<relative_path>` e `<daily>/<relative_path>` (atualizado no máximo uma vez por dia por data local), via `compute_relative_save_path` e `create_snapshot_in_location`.
   * Sanitiza nomes de pastas para caracteres permitidos no Windows (`\ / : * ? " < > |`).
 * **Restauração em 4 Passos com Safety Backup:**
   1. **Validação Prévia:** Garante que o snapshot de origem existe e está acessível antes de qualquer alteração no destino.
@@ -180,11 +181,11 @@ Contrato assíncrono implementado por todos os provedores:
 
 ### Provedores Implementados
 * **`LocalFolderProvider` (`local_folder.rs`):**
-  * Não requer contas ou credenciais; opera diretamente sobre a pasta local de sincronização da nuvem (ex: `C:\Users\Nome\OneDrive\SaveVault`).
-  * Realiza cópias atômicas e sanitiza caminhos relativos contra path traversal (`..`).
+  * Não requer contas ou credenciais; opera diretamente sobre a pasta local de sincronização da nuvem (ex.: `G:\Meu Drive\checkpoint` ou `C:\Users\Nome\OneDrive\checkpoint`).
+  * Realiza cópias atômicas em estrutura legível por nome do jogo (`<NomeDoJogo>/latest/<caminho_relativo>`) e sanitiza caminhos relativos contra path traversal (`..`).
 * **`GoogleDriveProvider` (`google_drive.rs`):**
   * Implementação da API Google Drive v3 com uploads multipart em um único request HTTP.
-  * Estrutura hierárquica automática de pastas no Drive (`SaveVault/<save_location_id>/<file_id>/`).
+  * Estrutura hierárquica legível no Drive (`checkpoint/<NomeDoJogo>/latest/<caminho_relativo>`).
 * **`OneDriveProvider` (`onedrive.rs`):**
   * Cliente da Microsoft Graph API com controle de fragmentos de upload.
 * **Autenticação Segura no Windows (`auth.rs` e `onedrive_auth.rs`):**

@@ -1,6 +1,6 @@
-# 🖥️ Frontend & Contrato IPC — checkpoint
+# Frontend & Contrato IPC — checkpoint
 
-Este documento detalha a camada de interface desktop do **checkpoint**, baseada em **Tauri v2** + **Vanilla JS/CSS**, cobrindo o catálogo de comandos IPC, o gerenciamento de estado no backend (`DevUiState`), o design system responsivo e as otimizações agressivas de consumo de memória RAM.
+Este documento detalha a camada de interface desktop do **checkpoint**, baseada em **Tauri v2** + **Vanilla JS/CSS**, cobrindo o catálogo de comandos IPC, o gerenciamento de estado no backend (`DevUiState` e `ui/models.rs`), o design system responsivo e as otimizações de consumo de memória RAM.
 
 ---
 
@@ -31,7 +31,7 @@ const { invoke } = window.__TAURI__.core;
 const resultado = await invoke("nome_do_comando", { parametro: valor });
 ```
 
-Abaixo está a especificação completa de todos os **24 comandos IPC** registrados no backend (`tauri_app.rs`):
+Abaixo está a especificação completa de todos os **31 comandos IPC** registrados no backend (`tauri_app.rs`):
 
 | Comando | Parâmetros Rust / JS | Retorno (Rust / JS) | Descrição e Comportamento |
 | :--- | :--- | :--- | :--- |
@@ -42,23 +42,30 @@ Abaixo está a especificação completa de todos os **24 comandos IPC** registra
 | `save_config` | `new_cfg: ConfigDto` | `Result<String, String>` | Valida e salva novas configurações no `config.toml` e atualiza a chave `HKCU\...\Run` do Windows. |
 | `open_path_in_explorer` | `path: String` | `Result<(), String>` | Abre o diretório no Windows Explorer (`explorer.exe`), criando a pasta se ela ainda não existir. |
 | `open_folder` | `path: String` | `Result<(), String>` | Alias ergonômico para `open_path_in_explorer`. |
+| `open_logs_folder` | *(nenhum)* | `Result<(), String>` | Abre `%APPDATA%\checkpoint\logs` no Windows Explorer para inspeção do `checkpoint.log`. |
+| `pick_folder` | `title: Option<String>`, `initial_path: Option<String>` | `Result<Option<String>, String>` | Abre o seletor nativo de pastas do Windows via `rfd`. |
 | `get_dashboard_status` | *(State Arc<DevUiState>)* | `Result<DashboardSummary, String>` | Retorna contadores agregados para os KPIs (total de jogos, saves monitorados, pendências em nuvem). |
-| `get_locations` | *(State Arc<DevUiState>)* | `Result<Vec<LocationView>, String>` | Retorna os jogos monitorados ordenados pela **data do backup mais recente decrescente**, associando capas da Steam e aplicando auto-limpeza de pastas de instalação indevidas. |
+| `get_locations` | *(State Arc<DevUiState>)* | `Result<Vec<LocationView>, String>` | Retorna os jogos monitorados ordenados pela data do backup mais recente, com contagem de slots, tamanho em MB e capas. |
 | `get_snapshots` | *(State Arc<DevUiState>)* | `Result<Vec<SnapshotView>, String>` | Lista todos os snapshots versionados ordenados cronologicamente do mais novo para o mais antigo. |
 | `get_safety_backups` | *(State Arc<DevUiState>)* | `Result<Vec<SafetyBackupGroup>, String>` | Varre o disco procurando cópias de escape automáticas (`.savevault_safety_*`) geradas para cada jogo. |
 | `get_reconciliation_status`| *(State Arc<DevUiState>)* | `Result<ReconciliationView, String>` | Informa se o reconciliador está rodando, o intervalo e os resultados da última varredura. |
 | `trigger_reconcile` | *(State Arc<DevUiState>)* | `Result<String, String>` | Dispara manualmente uma varredura de reconciliação sob demanda e reporta os arquivos processados. |
-| `scan_games` | *(State Arc<DevUiState>)* | `Result<Vec<LocationView>, String>` | Executa a varredura e descoberta multi-plataforma (Steam, GOG, emuladores, Ludusavi) restrita a diretórios autênticos de save, retornando a lista atualizada. |
+| `backup_game_now` | `location_id: String` | `Result<String, String>` | Executa backup imediato de todos os arquivos de save de um jogo específico e enfileira sincronização em nuvem. |
+| `scan_games` | *(State Arc<DevUiState>)* | `Result<ScanResultView, String>` | Executa a varredura e descoberta multiplataforma (Steam, Epic, Xbox, GOG, EA, Ubisoft, emuladores e Ludusavi). |
 | `clean_unrecognized_games` | *(State Arc<DevUiState>)* | `Result<usize, String>` | Remove registros órfãos ou de jogos genéricos não mapeados do histórico da interface. |
 | `remove_game_location` | `location_id: String` | `Result<(), String>` | Remove o monitoramento de um jogo específico da base de dados e o adiciona à blacklist de ignorados. |
-| `restore_snapshot` | `snapshot_id: String`, `target_type: Option<String>` | `Result<RestoreApiResponse, String>` | Executa a rotina de restauração segura em 4 etapas (validação de hash, Safety Backup e rename atômico), priorizando a pasta `latest` ou `daily` conforme `target_type`. |
-| `restore_game_saves` | `location_id: String`, `target_type: String` | `Result<RestoreApiResponse, String>` | Restaura todos os arquivos de save de um jogo específico buscando diretamente a pasta `latest` (mais recente) ou `daily` (marco do início do dia). |
+| `get_ignored_locations` | *(State Arc<DevUiState>)* | `Result<Vec<IgnoredLocationView>, String>` | Lista os jogos/pastas atualmente presentes na blacklist (`ignored_locations`). |
+| `unignore_location` | `id: String` | `Result<(), String>` | Remove um item da blacklist para que possa voltar a ser descoberto e monitorado. |
+| `restore_snapshot` | `snapshot_id: String`, `target_type: Option<String>` | `Result<RestoreApiResponse, String>` | Executa a rotina de restauração segura em 4 etapas (validação de hash, Safety Backup e rename atômico). |
+| `restore_game_saves` | `location_id: String`, `target_type: String` | `Result<RestoreApiResponse, String>` | Restaura todos os arquivos de save de um jogo específico buscando diretamente a camada `latest` ou `daily`. |
 | `add_game` | `name: String`, `path: String` | `Result<LocationView, String>` | Cadastra manualmente um novo jogo (`Platform::Generic`) e seu local de save no SQLite. |
 | `optimize_database` | *(State Arc<DevUiState>)* | `Result<OptimizationResult, String>` | Remove itens concluídos antigos (>30 dias) da fila de sync e executa `VACUUM` no SQLite. |
-| `export_backup_zip` | *(State Arc<DevUiState>)* | `Result<ExportResult, String>` | Compacta todo o diretório de backups em um arquivo `.zip` na pasta Downloads do usuário via PowerShell. |
-| `get_cloud_config` | *(State Arc<DevUiState>)* | `Result<CloudConfigView, String>` | Retorna a configuração de nuvem atual e pastas de nuvem detectadas na máquina (OneDrive, etc.). |
+| `export_backup_zip` | *(State Arc<DevUiState>)* | `Result<ExportResult, String>` | Compacta o diretório de backups em um `.zip` na pasta Downloads em thread dedicada (`spawn_blocking`). |
+| `get_cloud_config` | *(State Arc<DevUiState>)* | `Result<CloudConfigView, String>` | Retorna a configuração de nuvem atual e pastas de nuvem detectadas na máquina (Google Drive, OneDrive). |
+| `list_cloud_games` | *(State Arc<DevUiState>)* | `Result<Vec<CloudGameEntry>, String>` | Lista o catálogo de jogos com backup disponível na pasta de nuvem configurada (Disaster Recovery). |
+| `restore_game_from_cloud` | `game_name: String`, `destination_path: String` | `Result<RestoreApiResponse, String>` | Restaura um jogo inteiro a partir da nuvem para uma pasta de destino (com validação anti-traversal, Safety Backup e rename atômico). |
 | `update_cloud_config` | `provider: Option<String>`, `local_sync_path: Option<String>`, `enabled: Option<bool>` | `Result<CloudConfigView, String>` | Atualiza os parâmetros de nuvem e notifica o `SyncWorker` em tempo de execução via canal interno. |
-| `resolve_game_cover` | `app_id: Option<String>`, `game_name: Option<String>` | `Result<Option<String>, String>` | Resolve a capa em alta definição (600x900) via AppID, mapeamento de alias ou busca dinâmica na Steam Store Search API. |
+| `resolve_game_cover` | `app_id: Option<String>`, `game_name: Option<String>` | `Result<Option<String>, String>` | Resolve a capa oficial via AppID, mapeamento de alias ou busca dinâmica na Steam Store Search API. |
 
 ---
 
@@ -86,7 +93,7 @@ pub struct DevUiState {
 ### Resolução e Cache de Capas em Alta Resolução (`steam_covers.json`):
 O sistema garante capas oficiais verticais em alta definição (600x900) tanto para jogos catalogados na Steam quanto para jogos genéricos sem AppID prévio:
 1. **Nível 1 (Memória RAM):** `steam_cover_cache: Mutex<HashMap<String, String>>` para lookup imediato em $O(1)$.
-2. **Nível 2 (Arquivo Local Persistente):** `%APPDATA%\SaveVault\steam_covers.json`. Cada nova capa descoberta via API ou busca dinâmica é persistida atomicamente no disco, sobrevivendo a reinicializações.
+2. **Nível 2 (Arquivo Local Persistente):** `%APPDATA%\checkpoint\steam_covers.json`. Cada nova capa descoberta via API ou busca dinâmica é persistida atomicamente no disco, sobrevivendo a reinicializações.
 3. **Nível 3 (Resolução em Cascata na Rede):**
    * **Se possuir `app_id`:** Gera diretamente a URL da arte vertical oficial da biblioteca na CDN Cloudflare da Steam (`https://shared.cloudflare.steamstatic.com/store_item_assets/steam/apps/{app_id}/library_600x900_2x.jpg` com fallback para `header.jpg`).
    * **Se for jogo genérico (`game_name`):**

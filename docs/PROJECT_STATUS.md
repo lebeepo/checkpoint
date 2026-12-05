@@ -1,8 +1,8 @@
-# 📊 Relatório de Implementação e Status do Projeto — checkpoint
+# Relatório de Implementação e Status do Projeto — checkpoint
 
 **Versão Atual:** v1.0.0 (Estável)  
-**Data do Relatório:** Outubro 2026  
-**Status do Projeto:** Pipeline Core + Interface Desktop Tauri v2 + System Tray + Multi-Cloud (Google Drive & OneDrive) + Single-File Saves + Monitoramento Otimizado + Camadas Latest/Daily de Restauração Segura
+**Data do Relatório:** Dezembro 2026  
+**Status do Projeto:** Release oficial `v1.0.0` publicada com instalador Windows (`checkpoint-setup-v1.0.0.exe`), CI/CD 5/5 verde e 0 vulnerabilidades RustSec.
 
 ---
 
@@ -27,7 +27,7 @@ O **checkpoint** (estruturado internamente pelos crates `savevault-*`) é um sis
 | **`savevault-backup`** | **100% Completo** | Hashing BLAKE3 em streaming constante $O(1)$ de RAM, snapshots versionados (`latest` e `daily`), poda transacional e restauração segura em 4 etapas com Safety Backups. |
 | **`savevault-cloud`** | **100% Completo** | Abstração `CloudProvider`, detecção automática de pastas locais do OneDrive e Google Drive, clientes OAuth 2.0 PKCE com armazenamento seguro no Windows Credential Manager e manifesto central de Disaster Recovery (`savevault_manifest.json`). |
 | **`savevault-sync`** | **100% Completo** | Motor `SyncEngine` assíncrono com desacoplamento de lock do banco, retentativas com backoff exponencial (até 5 tentativas), dead-lettering e transações atômicas de upload/deleção. |
-| **`savevault-app`** | **100% Completo** | Orquestrador unificado do checkpoint, interface gráfica Tauri v2 Desktop (frameless, temas claro/escuro, responsiva), bandeja do sistema (*System Tray*), poda ativa de memória Working Set, 20 comandos IPC e utilitários CLI (`scan_report`, `restore`). |
+| **`savevault-app`** | **100% Completo** | Orquestrador unificado do checkpoint, interface gráfica Tauri v2 Desktop (sem console CMD, frameless, temas claro/escuro), bandeja do sistema (*System Tray*), poda ativa de memória Working Set, 31 comandos IPC, `ui/models.rs`, logs rotativos e utilitários CLI (`scan_report`, `restore`, `--version`, `--help`). |
 
 ---
 
@@ -69,21 +69,19 @@ cargo test --workspace
 
 ---
 
-## 5. Próximos Passos (Para a v1.0 Final)
+## 5. Entregas da Versão `v1.0.0` e Roadmap (`v1.1`)
 
-- [x] Interface Desktop Definitiva com Tauri v2 (`checkpoint.exe`).
-- [x] Ícone na bandeja do Windows (System Tray) para monitoramento silencioso minimizado.
-- [x] Suporte integrado a Microsoft OneDrive e Google Drive (`G:\Meu Drive\checkpoint`).
-- [x] Otimização rigorosa de consumo de RAM (15MB - 25MB).
-- [x] Suporte a saves de arquivo único e diretórios completos.
-- [x] Ordenação dinâmica da tela inicial e feed de atividades em tempo real.
-- [x] Filtragem inteligente anti-ruído de caches e dumps de engines (`cache/`, `.dds`, `.dmp`).
-- [x] Resolução automática de capas oficiais em alta resolução para jogos genéricos e abreviações.
-- [x] Restauração granular segura em 4 etapas com separação visual de camadas (`latest` e `daily`).
-- [x] Prevenção de falso-positivo de instalação Steam e exclusão individual de jogos indesejados.
-- [x] Script de instalador Windows Inno Setup (`installer/checkpoint.iss`) e script de empacotamento (`scripts/package-release.ps1`).
-- [x] Pipeline de CI/CD automatizado no GitHub Actions (`.github/workflows/ci.yml` e `release.yml`).
-- [x] Licença aberta canônica MIT (`LICENSE`).
-- [x] Documentação bilíngue e guias comunitários de contribuição (`CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`).
+### Concluído na `v1.0.0`
+- [x] Interface Desktop definitiva com Tauri v2 (`checkpoint.exe`) sem abertura de janela CMD (`windows_subsystem = "windows"` + `AttachConsole` para CLI).
+- [x] Preservação completa de subpastas e múltiplos slots de save (`compute_relative_save_path`).
+- [x] Nuvem organizada por nome do jogo (`<NomeDoJogo>/latest/...`) e recuperação direta em novo PC pela aba **Nuvem**.
+- [x] Descoberta acelerada com `ETag`/304, índice JSON Windows (`manifest.win_index.json`) e varredura reversa para Epic, Xbox/Game Pass, EA, Ubisoft e DRM-free.
+- [x] UX polida: seletor nativo de pastas (`rfd`), contagem de slots e tamanho em MB nos cards, filtro de saves principais na Atividade, gerenciador de Jogos Ignorados, modal in-app de confirmação e logs persistentes em `%APPDATA%\checkpoint\logs\checkpoint.log`.
+- [x] Segurança e auditoria: CSP restrita, PKCE `S256` (RFC 7636), `serde_yaml_ng`, `rusqlite 0.43` (`libsqlite3-sys 0.40.0`), Dependabot e `cargo-audit` com **0 vulnerabilidades**.
+- [x] CI/CD completo no GitHub Actions (`.github/workflows/ci.yml` com build/smoke test Windows limpo e `release.yml`) e Release oficial `v1.0.0` publicada.
+
+### Roadmap sugerido (`v1.1`)
+- [ ] Auto-updater integrado (`tauri-plugin-updater`) consumindo GitHub Releases.
 - [ ] Suporte a múltiplos perfis de save por jogo (slots manuais customizados).
+- [ ] Proteção da branch `main` exigindo aprovação do CI antes de merges.
 

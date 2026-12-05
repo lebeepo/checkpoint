@@ -1,22 +1,22 @@
-# 🎮 checkpoint — Documentação Técnica & Guia de Desenvolvimento
+# checkpoint — Documentação Técnica e Guia de Desenvolvimento
 
 Bem-vindo à documentação oficial do **checkpoint** (versão `v1.0.0`).  
 Este conjunto de documentos foi elaborado para desenvolvedores, arquitetos de software e contribuidores que desejam entender, estender ou manter o ecossistema do **checkpoint**.
 
 ---
 
-## 📌 Visão Geral do Projeto
+## Visão Geral do Projeto
 
 O **checkpoint** (estruturado a partir dos crates internos `savevault-*`) é um ecossistema nativo e modular escrito em **Rust**, desenvolvido prioritariamente para Windows (10/11 x64), com o objetivo de:
-1. **Detectar automaticamente jogos instalados e seus saves** (Steam, GOG Galaxy, Emuladores e heurística genérica, enriquecidos com o catálogo de +53.000 títulos do Ludusavi Manifest).
+1. **Detectar automaticamente jogos instalados e seus saves** (Steam, Epic Games, Xbox/Game Pass, GOG Galaxy, EA, Ubisoft, Emuladores e heurística genérica, enriquecidos com o catálogo do Ludusavi Manifest com cache ETag/304 e índice rápido para Windows).
 2. **Monitorar alterações em tempo real no filesystem** de forma não-bloqueante, tolerante a arquivos bloqueados temporariamente pelo jogo (`ERROR_SHARING_VIOLATION`) e com coalescência inteligente (*debouncing*).
-3. **Gerar snapshots versionados locais** com garantia de integridade criptográfica via **BLAKE3**, eliminando backups duplicados (*zero-duplication*) e oferecendo rotinas seguras de restauração com **Safety Backups** e seleção entre *Latest* e *Daily*.
-4. **Sincronizar snapshots de forma assíncrona com a nuvem** através de pastas sincronizadas locais (Microsoft OneDrive, Google Drive Desktop, Dropbox) ou APIs na nuvem (Google Drive e OneDrive via OAuth 2.0 PKCE).
-5. **Oferecer uma interface Desktop nativa e ultraleve** baseada em **Tauri v2** + Vanilla JS/CSS (sem NodeJS em tempo de execução), consumindo entre 15MB e 25MB de RAM e operando em segundo plano na bandeja do sistema (*System Tray*).
+3. **Gerar snapshots versionados locais** preservando subpastas e múltiplos slots de save, com integridade criptográfica via **BLAKE3**, deduplicação e restauração segura com **Safety Backups** (`latest` e `daily`).
+4. **Sincronizar snapshots de forma assíncrona com a nuvem** em pastas organizadas por nome do jogo (`<NomeDoJogo>/latest/...`) via Google Drive, Microsoft OneDrive ou pasta local personalizada, com recuperação direta em novo PC.
+5. **Oferecer uma interface Desktop nativa** baseada em **Tauri v2** + Vanilla JS/CSS (sem janela CMD e sem Node.js em tempo de execução), operando na bandeja do sistema (*System Tray*).
 
 ---
 
-## 🗺️ Índice da Documentação
+## Índice da Documentação
 
 A documentação está subdividida em guias temáticos para facilitar a navegação:
 
@@ -25,7 +25,7 @@ A documentação está subdividida em guias temáticos para facilitar a navegaç
 | **[Arquitetura do Sistema](ARCHITECTURE.md)** | Visão geral da arquitetura de software, diagrama de pipeline ponta a ponta, modelo de concorrência e decisões de design do checkpoint. |
 | **[Guia Detalhado dos Crates](CRATES_GUIDE.md)** | Análise módulo a módulo dos 8 crates do workspace Cargo, com tipos públicos, responsabilidades e casos de borda. |
 | **[Esquema do Banco de Dados](DATABASE_SCHEMA.md)** | Estrutura completa do SQLite (tabelas, chaves estrangeiras com `CASCADE`, migrações 001 a 005, índices `NOCASE` e integridade ACID). |
-| **[Frontend & Contrato IPC](FRONTEND_AND_IPC.md)** | Camada Desktop Tauri v2 do checkpoint, catálogo completo dos 24 comandos IPC, gerenciamento de estado (`DevUiState`), design system, modais e poda de memória. |
+| **[Frontend & Contrato IPC](FRONTEND_AND_IPC.md)** | Camada Desktop Tauri v2 do checkpoint, catálogo completo dos 31 comandos IPC, gerenciamento de estado (`DevUiState`), design system, modais e poda de memória. |
 | **[Guia do Desenvolvedor & Contribuidor](DEVELOPMENT_GUIDE.md)** | Como configurar o ambiente, compilar (Desktop vs. Headless), rodar a suíte de testes, adicionar novos detectores de jogos e novos provedores de nuvem. |
 | **[Especificação & Requisitos](SPECIFICATION.md)** | Especificação canônica do produto checkpoint, proposta de valor, regras de negócio e limites de escopo. |
 | **[Status do Projeto & Roadmap](PROJECT_STATUS.md)** | Relatório do estado atual de entrega (`v1.0.0`), auditoria de qualidade, correções recentes e próximos passos. |

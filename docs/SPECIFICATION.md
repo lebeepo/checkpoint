@@ -1,10 +1,10 @@
-# 📋 Especificação Funcional e Requisitos — checkpoint
+# Especificação Funcional e Requisitos — checkpoint
 
 > Documento canônico de especificação de produto e regras de negócio do **checkpoint**.
 
 **Stack:** 100% Rust  
-**Plataforma Inicial:** Windows 10/11 x64  
-**Versão:** v0.9.0-rc (Release Candidate)  
+**Plataforma:** Windows 10/11 x64  
+**Versão:** v1.0.0 (Estável)  
 
 ---
 
@@ -42,10 +42,11 @@ flowchart TD
 ### 2.2. Fontes de Detecção
 * **Steam:** Leitura de bibliotecas `libraryfolders.vdf` e manifestos `.acf`.
 * **GOG Galaxy:** Leitura do Registro do Windows (32 e 64-bit) e estruturas de diretórios.
+* **Epic Games, Xbox / Game Pass, EA, Ubisoft e DRM-free:** Descoberta via varredura reversa do índice Windows do Ludusavi Manifest (`scan_existing_games`).
 * **Emuladores:** Dolphin, PCSX2, PPSSPP e RetroArch.
-* **Heurística Genérica:** Varredura em pastas padrão (`%APPDATA%`, `%LOCALAPPDATA%`, `Saved Games`, `Documents`).
-* **Catálogo Comunitário:** Ludusavi Manifest (+53.000 títulos).
-* **Inclusão Manual:** Cadastro via interface desktop ou CLI de pastas e arquivos arbitrários.
+* **Heurística Genérica:** Varredura em pastas padrão (`%APPDATA%`, `%LOCALAPPDATA%`, `LocalLow`, `Saved Games`, `Documents`).
+* **Catálogo Comunitário:** Ludusavi Manifest (+53.000 títulos) com cache HTTP `ETag`/304 e índice JSON pré-filtrado para Windows.
+* **Inclusão Manual:** Cadastro via interface desktop (com seletor nativo de pastas) ou CLI de pastas e arquivos arbitrários.
 
 ### 2.3. Provedores de Nuvem Suportados
 * **Pastas Locais de Nuvem:** Microsoft OneDrive, Google Drive Desktop, Dropbox, iCloud Drive (sem necessidade de chaves de API).
