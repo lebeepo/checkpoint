@@ -349,7 +349,8 @@ impl DevUiState {
             }
 
             let snapshots_count: usize = conn
-                .query_row("SELECT COUNT(*) FROM backups", [], |r| r.get(0))
+                .query_row("SELECT COUNT(*) FROM backups", [], |r| r.get::<_, i64>(0))
+                .map(|c| c.max(0) as usize)
                 .unwrap_or(0);
 
             let sync_pending_count = queue_repo.list_pending().unwrap_or_default().len();

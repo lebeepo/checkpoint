@@ -32,7 +32,7 @@ thiserror = "1"
 anyhow = "1"
 
 # Database
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.43", features = ["bundled"] }
 
 # Hashing
 blake3 = "1"
