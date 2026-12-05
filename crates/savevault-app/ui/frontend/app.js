@@ -231,15 +231,18 @@ function initTheme() {
 function setTheme(dark) {
     const sunIcon = document.getElementById("theme-icon-sun");
     const moonIcon = document.getElementById("theme-icon-moon");
+    const themeLabel = document.getElementById("theme-toggle-label");
     if (dark) {
         document.body.classList.add("dark");
-        if (sunIcon) sunIcon.style.display = "none";
-        if (moonIcon) moonIcon.style.display = "block";
+        if (sunIcon) sunIcon.style.display = "block";
+        if (moonIcon) moonIcon.style.display = "none";
+        if (themeLabel) themeLabel.textContent = "Modo Claro";
         localStorage.setItem("checkpoint_theme", "dark");
     } else {
         document.body.classList.remove("dark");
-        if (sunIcon) sunIcon.style.display = "block";
-        if (moonIcon) moonIcon.style.display = "none";
+        if (sunIcon) sunIcon.style.display = "none";
+        if (moonIcon) moonIcon.style.display = "block";
+        if (themeLabel) themeLabel.textContent = "Modo Escuro";
         localStorage.setItem("checkpoint_theme", "light");
     }
 }

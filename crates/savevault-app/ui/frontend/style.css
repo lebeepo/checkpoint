@@ -39,7 +39,7 @@ html, body {
   height: 100%;
   background: #f8fafc;
   border: 1px solid #cbd5e1;
-  border-radius: 10px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -196,9 +196,20 @@ html, body {
 }
 
 .sidebar-footer {
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid #e2e8f0;
   margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.sidebar-action-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  font-family: inherit;
+  text-align: left;
 }
 
 /* ── Main View ── */
@@ -796,7 +807,7 @@ html, body {
 
 /* ── Dark Mode (.dark) ── */
 body.dark {
-  background: #090d16;
+  background: #0b0f19;
   color: #f1f5f9;
 }
 body.dark .app-container {
