@@ -62,7 +62,7 @@ impl ManifestDetector {
         let content = std::fs::read_to_string(manifest_path)?;
 
         // Parsear primeiro como mapa de Values para ter fallback por jogo
-        let raw: HashMap<String, serde_yaml::Value> = serde_yaml::from_str(&content)?;
+        let raw: HashMap<String, serde_yaml_ng::Value> = serde_yaml_ng::from_str(&content)?;
 
         let mut games: HashMap<String, GameEntry> = HashMap::new();
         let mut steam_index: HashMap<u64, String> = HashMap::new();
@@ -70,7 +70,7 @@ impl ManifestDetector {
         let mut skipped = 0usize;
 
         for (name, value) in raw {
-            match serde_yaml::from_value::<GameEntry>(value) {
+            match serde_yaml_ng::from_value::<GameEntry>(value) {
                 Ok(mut entry) => {
                     // Filtra apenas regras de save aplicáveis ao Windows para manter o índice enxuto e rápido
                     entry

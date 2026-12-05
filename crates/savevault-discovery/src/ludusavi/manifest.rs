@@ -20,7 +20,7 @@ pub struct LudusaviManifest {
 impl LudusaviManifest {
     /// Carrega e analisa o manifest a partir de uma string YAML.
     pub fn from_yaml_str(yaml: &str) -> Result<Self, SaveDiscoveryError> {
-        serde_yaml::from_str(yaml).map_err(|e| SaveDiscoveryError::ParseError(e.to_string()))
+        serde_yaml_ng::from_str(yaml).map_err(|e| SaveDiscoveryError::ParseError(e.to_string()))
     }
 
     /// Carrega e analisa o manifest a partir de um arquivo no disco.
@@ -56,7 +56,7 @@ pub struct LudusaviGameEntry {
     pub gog: Option<LudusaviStoreRef>,
 
     #[serde(default, rename = "installDir")]
-    pub install_dir: HashMap<String, serde_yaml::Value>,
+    pub install_dir: HashMap<String, serde_yaml_ng::Value>,
 }
 
 /// Referência para ID de loja (Steam ou GOG).

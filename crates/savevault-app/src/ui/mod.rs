@@ -1,6 +1,7 @@
 //! Módulo da interface visual provisória para testes e validação manual (DEV-UI-01).
 
 pub mod assets;
+pub mod models;
 pub mod server;
 pub mod state;
 
