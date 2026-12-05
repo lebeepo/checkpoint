@@ -1,8 +1,8 @@
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 /// Entrada de um jogo no Ludusavi Manifest.
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct GameEntry {
     pub files: HashMap<String, FileEntry>,
@@ -11,7 +11,7 @@ pub struct GameEntry {
 }
 
 /// Uma regra de arquivo de save dentro de um jogo.
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct FileEntry {
     pub tags: Vec<String>,
@@ -60,7 +60,7 @@ impl FileEntry {
 }
 
 /// Condição de aplicabilidade de uma regra.
-#[derive(Debug, Deserialize, Default)]
+#[derive(Debug, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct WhenCondition {
     pub os: Option<String>,
@@ -68,13 +68,13 @@ pub struct WhenCondition {
 }
 
 /// Informações Steam de um jogo no manifest.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct SteamInfo {
     pub id: Option<u64>,
 }
 
 /// Informações GOG de um jogo no manifest.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct GogInfo {
     pub id: Option<u64>,
 }

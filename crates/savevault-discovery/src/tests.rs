@@ -562,4 +562,61 @@ DOOM:
         let paths_with_saves = crate::fallback_steam_save_paths(Some(&install_dir), None);
         assert_eq!(paths_with_saves, vec![saves_dir]);
     }
+
+    #[test]
+    fn test_fast_manifest_index_and_reverse_scan() {
+        let tmp = tempfile::tempdir().unwrap();
+        let manifest_path = tmp.path().join("manifest.yaml");
+        let appdata = tmp.path().join("AppData").join("Roaming");
+        let existing_save = appdata.join("HollowKnight").join("Saves");
+        std::fs::create_dir_all(&existing_save).unwrap();
+        std::fs::write(existing_save.join("user1.dat"), b"save").unwrap();
+
+        let yaml = r#"
+"Hollow Knight":
+  steam:
+    id: 367520
+  files:
+    "<winAppData>/HollowKnight/Saves":
+      tags:
+        - save
+      when:
+        - os: windows
+"Ghost Game Not Installed":
+  files:
+    "<winAppData>/GhostGame/Saves":
+      tags:
+        - save
+      when:
+        - os: windows
+"#;
+        std::fs::write(&manifest_path, yaml).unwrap();
+
+        // Primeira carga gera manifest.win_index.json
+        let detector1 = crate::manifest::ManifestDetector::load(&manifest_path).unwrap();
+        assert!(manifest_path.with_extension("win_index.json").exists());
+
+        // Segunda carga lê diretamente do índice JSON rápido
+        let detector2 = crate::manifest::ManifestDetector::load(&manifest_path).unwrap();
+        assert_eq!(detector1.indexed_count(), detector2.indexed_count());
+
+        let ctx = crate::manifest::PathContext {
+            appdata: appdata.to_string_lossy().to_string(),
+            local_appdata: tmp
+                .path()
+                .join("AppData")
+                .join("Local")
+                .to_string_lossy()
+                .to_string(),
+            documents: tmp.path().join("Documents").to_string_lossy().to_string(),
+            home: tmp.path().to_string_lossy().to_string(),
+            game_install_path: None,
+        };
+
+        let found = detector2.scan_existing_games(&ctx);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, "Hollow Knight");
+        assert_eq!(found[0].1, Some(367520));
+        assert_eq!(found[0].2, vec![existing_save]);
+    }
 }

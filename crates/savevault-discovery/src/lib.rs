@@ -227,6 +227,49 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
 
                         games.push(game.clone());
                     }
+
+                    // 5b. Varredura reversa pelo Ludusavi Manifest (Epic, Xbox, EA, Ubisoft, DRM-free)
+                    let global_ctx = manifest::PathContext::from_env(None);
+                    let mut reverse_added = 0usize;
+                    for (manifest_game_name, steam_id, paths) in
+                        detector.scan_existing_games(&global_ctx)
+                    {
+                        let already_covered = paths.iter().any(|p| {
+                            let p_low = p.to_string_lossy().to_lowercase();
+                            save_locations.iter().any(|existing| {
+                                let ex_low = existing.path.to_string_lossy().to_lowercase();
+                                ex_low.contains(&p_low) || p_low.contains(&ex_low)
+                            })
+                        });
+                        if already_covered {
+                            continue;
+                        }
+
+                        let game = Game::new(
+                            manifest_game_name,
+                            savevault_core::models::Platform::Generic,
+                            steam_id.map(|id| id.to_string()),
+                            savevault_core::models::Confidence::High,
+                        );
+                        let game_id = game.id;
+                        for path in paths {
+                            let location_type = infer_location_type(&path);
+                            save_locations.push(SaveLocation {
+                                id: Uuid::new_v4(),
+                                game_id,
+                                path,
+                                location_type,
+                            });
+                        }
+                        games.push(game);
+                        reverse_added += 1;
+                    }
+                    if reverse_added > 0 {
+                        tracing::info!(
+                            "Varredura reversa (Ludusavi): {} jogo(s) extra(s) adicionado(s) (Epic/Xbox/DRM-free).",
+                            reverse_added
+                        );
+                    }
                 }
                 Err(e) => {
                     tracing::warn!(
@@ -289,6 +332,7 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
     // ------------------------------------------------------------------
     // 6. Adiciona jogos e locais do Detector Genérico (Com Deduplicação)
     // ------------------------------------------------------------------
+    let mut generic_duplicates_skipped = 0usize;
     for info in generic_infos {
         let mut is_duplicate = false;
         for loc in &info.save_locations {
@@ -309,11 +353,18 @@ pub async fn run_all(cache_dir: &std::path::Path) -> Result<DiscoveryResult> {
             save_locations.extend(info.save_locations);
             games.push(info.game);
         } else {
-            tracing::info!(
+            generic_duplicates_skipped += 1;
+            tracing::debug!(
                 "Jogo genérico '{}' ignorado por sobrepor caminho de jogo oficial.",
                 info.game.name
             );
         }
+    }
+    if generic_duplicates_skipped > 0 {
+        tracing::info!(
+            "Generic: {} entrada(s) duplicada(s) ignorada(s) por já estarem cobertas por jogos oficiais.",
+            generic_duplicates_skipped
+        );
     }
 
     tracing::info!(

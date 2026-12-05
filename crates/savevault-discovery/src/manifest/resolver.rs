@@ -45,9 +45,16 @@ pub fn resolve_paths(template: &str, ctx: &PathContext) -> Vec<PathBuf> {
     let mut path = template.to_string();
 
     // Substituições diretas de variáveis de ambiente
+    let locallow = format!("{}\\AppData\\LocalLow", ctx.home);
+    let public_dir = std::env::var("PUBLIC").unwrap_or_else(|_| r"C:\Users\Public".into());
+    let program_data = std::env::var("ProgramData").unwrap_or_else(|_| r"C:\ProgramData".into());
+
     path = path.replace("<winAppData>", &ctx.appdata);
     path = path.replace("<winLocalAppData>", &ctx.local_appdata);
+    path = path.replace("<winLocalAppDataLow>", &locallow);
     path = path.replace("<winDocuments>", &ctx.documents);
+    path = path.replace("<winPublic>", &public_dir);
+    path = path.replace("<winProgramData>", &program_data);
     path = path.replace("<home>", &ctx.home);
 
     // Substituições que dependem do diretório de instalação do jogo

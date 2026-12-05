@@ -55,15 +55,45 @@ async fn download_manifest(dest: &Path) -> Result<()> {
         .connect_timeout(std::time::Duration::from_secs(8))
         .build()?;
 
+    let etag_path = dest.with_extension("etag");
+    let mut req = client.get(MANIFEST_URL);
+    if dest.exists() {
+        if let Ok(etag) = std::fs::read_to_string(&etag_path) {
+            let trimmed = etag.trim();
+            if !trimmed.is_empty() {
+                req = req.header(reqwest::header::IF_NONE_MATCH, trimmed);
+            }
+        }
+    }
+
     info!("Conectando a {}...", MANIFEST_URL);
-    let response = client.get(MANIFEST_URL).send().await?;
-    let bytes = response.bytes().await?;
+    let response = req.send().await?;
+
+    if response.status() == reqwest::StatusCode::NOT_MODIFIED && dest.exists() {
+        info!("Manifest inalterado no servidor (HTTP 304). Mantendo cache local.");
+        // Atualiza mtime para estender a validade do cache
+        if let Ok(f) = std::fs::OpenOptions::new().write(true).open(dest) {
+            let _ = f.set_modified(std::time::SystemTime::now());
+        }
+        return Ok(());
+    }
+
+    let new_etag = response
+        .headers()
+        .get(reqwest::header::ETAG)
+        .and_then(|v| v.to_str().ok())
+        .map(|s| s.to_string());
+
+    let bytes = response.error_for_status()?.bytes().await?;
 
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent)?;
     }
 
     std::fs::write(dest, &bytes)?;
+    if let Some(etag) = new_etag {
+        let _ = std::fs::write(&etag_path, etag);
+    }
     info!(
         "Manifest salvo ({:.1} MB).",
         bytes.len() as f64 / 1_048_576.0
