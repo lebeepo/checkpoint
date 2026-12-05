@@ -69,6 +69,18 @@ document.addEventListener("click", (event) => {
                 showToast(`Erro ao abrir pasta de logs: ${e}`, "error")
             );
             break;
+        case "unignore-location": {
+            const ignoredId = actionEl.dataset.ignoredId || "";
+            if (ignoredId) {
+                invoke("unignore_location", { id: ignoredId })
+                    .then(() => {
+                        showToast("Jogo desbloqueado! Clique em Buscar Jogos para monitorá-lo novamente.", "success");
+                        loadIgnoredLocations();
+                    })
+                    .catch((e) => showToast(`Erro ao desbloquear: ${e}`, "error"));
+            }
+            break;
+        }
         case "open-cloud-modal":
             window.openCloudModal?.();
             break;
@@ -559,6 +571,10 @@ function renderJogosRecentes(locations) {
             : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:40px;height:40px;">${escapeHtml(initials)}</div>`;
 
         const timeSubtext = loc.last_backup_time ? `Backup ${timeAgo(loc.last_backup_time)}` : (loc.platform || "PC");
+        const countLabel = (loc.save_slots_count > 0 && loc.save_slots_count < (loc.monitored_files_count ?? 0))
+            ? `${Number(loc.save_slots_count)} slot(s)`
+            : `${Number(loc.monitored_files_count ?? 0)} arquivo(s)`;
+        const sizeLabel = loc.total_size_bytes > 0 ? ` · ${loc.total_size_formatted}` : "";
         const statusBadge = loc.last_backup_time
             ? `<span class="badge-synced" title="Último backup: ${escapeHtml(loc.last_backup_time)}">Protegido</span>`
             : `<span class="badge-synced">Ativo</span>`;
@@ -568,7 +584,7 @@ function renderJogosRecentes(locations) {
             ${avatarHtml}
             <div class="game-info">
                 <p class="game-name">${escapeHtml(rawName)}</p>
-                <p class="game-subtext">${Number(loc.monitored_files_count ?? 0)} arquivo(s) · ${escapeHtml(timeSubtext)}</p>
+                <p class="game-subtext">${escapeHtml(countLabel)}${escapeHtml(sizeLabel)} · ${escapeHtml(timeSubtext)}</p>
             </div>
             ${statusBadge}
         </div>`;
@@ -659,13 +675,18 @@ function renderJogosList(query = "") {
             ? `<img src="${escapeHtml(loc.cover_url)}" class="game-cover-art" data-cover-fallback="1" data-app-id="${escapeHtml(appId)}" data-game-name="${escapeHtml(rawName)}" data-initials="${escapeHtml(initials)}" data-grad-class="${gradClass}" alt="${escapeHtml(rawName)}" />`
             : `<div class="game-avatar ${gradClass}" data-loc-id="${escapeHtml(loc.id)}" style="width:44px;height:44px;font-size:14px;">${escapeHtml(initials)}</div>`;
 
+        const countLabel = (loc.save_slots_count > 0 && loc.save_slots_count < (loc.monitored_files_count ?? 0))
+            ? `${Number(loc.save_slots_count)} slot(s) (${Number(loc.monitored_files_count ?? 0)} arquivos)`
+            : `${Number(loc.monitored_files_count ?? 0)} arquivo(s)`;
+        const sizeLabel = loc.total_size_bytes > 0 ? ` · ${loc.total_size_formatted}` : "";
+
         return `
         <div class="content-card game-card-clickable" style="display:flex;align-items:center;gap:14px;margin-bottom:10px;padding:14px;" data-action="open-game-details" data-loc-id="${escapeHtml(loc.id)}">
             ${avatarHtml}
             <div class="game-info">
                 <p class="game-name" style="font-size:14px;">${escapeHtml(rawName)}</p>
                 <p class="game-subtext game-path-text">${escapeHtml(loc.path || "")}</p>
-                <p class="game-subtext">${Number(loc.monitored_files_count ?? 0)} arquivo(s) monitorado(s) · Plataforma: ${escapeHtml(loc.platform || "Genérica")}${loc.last_backup_time ? ` · Backup ${escapeHtml(timeAgo(loc.last_backup_time))}` : ""}</p>
+                <p class="game-subtext">${escapeHtml(countLabel)}${escapeHtml(sizeLabel)} · ${escapeHtml(loc.platform || "Genérica")}${loc.last_backup_time ? ` · Backup ${escapeHtml(timeAgo(loc.last_backup_time))}` : ""}</p>
             </div>
             <div style="display:flex;align-items:center;gap:8px;">
                 <span class="badge-synced">Monitorado</span>
@@ -980,17 +1001,44 @@ function populateAtividadeGameFilter() {
     }
 }
 
+function isAuxiliarySaveFile(fileName) {
+    const lower = (fileName || "").toLowerCase();
+    return lower.endsWith(".png")
+        || lower.endsWith(".jpg")
+        || lower.endsWith(".jpeg")
+        || lower.endsWith(".webp")
+        || lower.endsWith(".vdf")
+        || lower.endsWith("metadata.9.json")
+        || lower.endsWith("enabledmods.json");
+}
+
 function renderAtividadeList() {
     const container = document.getElementById("atividade-list");
     if (!container) return;
 
     const filterVal = document.getElementById("atividade-game-filter")?.value || "";
-    const filtered = filterVal
+    const onlySaves = Boolean(document.getElementById("atividade-only-saves")?.checked);
+    let filtered = filterVal
         ? cachedSnapshots.filter(s => s.game_name === filterVal)
         : cachedSnapshots;
 
+    const totalBeforeAux = filtered.length;
+    if (onlySaves) {
+        const primaryOnly = filtered.filter(s => !isAuxiliarySaveFile(s.file_name));
+        if (primaryOnly.length > 0) {
+            filtered = primaryOnly;
+        }
+    }
+
+    const subtitleEl = document.getElementById("atividade-count-subtitle");
+    if (subtitleEl) {
+        subtitleEl.textContent = filtered.length < totalBeforeAux
+            ? `Exibindo ${filtered.length} saves principais (${totalBeforeAux - filtered.length} arquivos auxiliares ocultos)`
+            : `${filtered.length} backup(s) pronto(s) para restauração segura`;
+    }
+
     if (!filtered || filtered.length === 0) {
-        container.innerHTML = `<p style="font-size:13px;color:#94a3b8;padding:12px 0;">Nenhum snapshot encontrado para os critérios selecionados.</p>`;
+        container.innerHTML = `<p style="font-size:13px;color:#94a3b8;padding:12px 0;">Nenhum backup encontrado para os critérios selecionados.</p>`;
         return;
     }
 
@@ -1029,6 +1077,9 @@ function renderAtividadeList() {
 }
 
 document.getElementById("atividade-game-filter")?.addEventListener("change", () => {
+    renderAtividadeList();
+});
+document.getElementById("atividade-only-saves")?.addEventListener("change", () => {
     renderAtividadeList();
 });
 
@@ -1363,6 +1414,32 @@ async function loadConfig() {
         if (elAutostart) elAutostart.checked = Boolean(cfg.autostart);
     } catch (e) {
         console.error("Erro ao carregar configurações:", e);
+    }
+    loadIgnoredLocations();
+}
+
+async function loadIgnoredLocations() {
+    const container = document.getElementById("ignored-locations-list");
+    if (!container) return;
+    try {
+        const items = await invoke("get_ignored_locations");
+        if (!items || items.length === 0) {
+            container.innerHTML = `<p style="font-size:12px;color:#94a3b8;">Nenhum jogo ignorado no momento.</p>`;
+            return;
+        }
+        container.innerHTML = items.map(item => `
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(148,163,184,0.08);">
+                <div style="min-width:0;">
+                    <p style="font-size:13px;font-weight:600;" class="game-name">${escapeHtml(item.game_name)}</p>
+                    <p style="font-size:11px;font-family:ui-monospace, monospace;color:#94a3b8;word-break:break-all;">${escapeHtml(item.path)}</p>
+                </div>
+                <button type="button" class="btn-secondary" style="font-size:11.5px;padding:4px 10px;flex-shrink:0;" data-action="unignore-location" data-ignored-id="${escapeHtml(item.id)}">
+                    Desbloquear
+                </button>
+            </div>
+        `).join("");
+    } catch (e) {
+        container.innerHTML = `<p style="font-size:12px;color:#ef4444;">Erro ao carregar blacklist: ${escapeHtml(e)}</p>`;
     }
 }
 

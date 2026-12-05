@@ -74,11 +74,26 @@ pub struct LocationView {
     pub location_type: String,
     pub exists_on_disk: bool,
     pub monitored_files_count: usize,
+    #[serde(default)]
+    pub save_slots_count: usize,
+    #[serde(default)]
+    pub total_size_bytes: u64,
+    #[serde(default)]
+    pub total_size_formatted: String,
     pub last_check: String,
     #[serde(default)]
     pub cover_url: Option<String>,
     #[serde(default)]
     pub last_backup_time: Option<String>,
+}
+
+/// Item da lista de jogos/locais ignorados (Blacklist).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IgnoredLocationView {
+    pub id: String,
+    pub path: String,
+    pub game_name: String,
+    pub created_at: String,
 }
 
 /// Arquivo físico descoberto durante varredura manual.
@@ -794,6 +809,29 @@ impl DevUiState {
 
             let last_backup_time = last_backups.get(&loc.id).cloned();
 
+            let total_size_bytes: u64 = files.iter().map(|f| f.size_bytes).sum();
+            let total_size_formatted = format_bytes(total_size_bytes);
+
+            // Conta slots reais: se os arquivos estiverem organizados em subpastas (ex: AutoSave-0, ManualSave-14),
+            // conta o número de subpastas distintas; senão, usa a quantidade de arquivos.
+            let mut slot_dirs = std::collections::HashSet::new();
+            for f in &files {
+                if let Ok(rel) =
+                    savevault_backup::snapshot::compute_relative_save_path(&f.path, Some(&loc.path))
+                {
+                    let comps: Vec<_> = rel.components().collect();
+                    if comps.len() >= 2 {
+                        slot_dirs
+                            .insert(comps[0].as_os_str().to_string_lossy().to_ascii_lowercase());
+                    }
+                }
+            }
+            let save_slots_count = if !slot_dirs.is_empty() {
+                slot_dirs.len()
+            } else {
+                files.len()
+            };
+
             views.push(LocationView {
                 id: loc.id,
                 game_id: loc.game_id,
@@ -803,6 +841,9 @@ impl DevUiState {
                 location_type: format!("{:?}", loc.location_type),
                 exists_on_disk,
                 monitored_files_count: files.len(),
+                save_slots_count,
+                total_size_bytes,
+                total_size_formatted,
                 last_check: Utc::now().format("%H:%M:%S").to_string(),
                 cover_url,
                 last_backup_time,
@@ -1593,10 +1634,43 @@ impl DevUiState {
             location_type: format!("{:?}", loc.location_type),
             exists_on_disk: raw_path.exists(),
             monitored_files_count: 0,
+            save_slots_count: 0,
+            total_size_bytes: 0,
+            total_size_formatted: "0 B".to_string(),
             last_check: Utc::now().format("%H:%M:%S").to_string(),
             cover_url: None,
             last_backup_time: None,
         })
+    }
+
+    /// Retorna a lista de jogos/caminhos na Blacklist (`ignored_locations`).
+    pub async fn get_ignored_locations(&self) -> Result<Vec<IgnoredLocationView>> {
+        let conn = self.db.lock().await;
+        let mut stmt = conn.prepare(
+            "SELECT id, path, COALESCE(game_name, 'Jogo'), created_at
+             FROM ignored_locations
+             ORDER BY created_at DESC",
+        )?;
+        let rows = stmt.query_map([], |row| {
+            Ok(IgnoredLocationView {
+                id: row.get(0)?,
+                path: row.get(1)?,
+                game_name: row.get(2)?,
+                created_at: row.get(3)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
+    /// Remove um caminho da Blacklist para permitir que ele seja detectado novamente.
+    pub async fn unignore_location(&self, id: &str) -> Result<()> {
+        let conn = self.db.lock().await;
+        conn.execute("DELETE FROM ignored_locations WHERE id = ?1", [id])?;
+        Ok(())
     }
 
     /// Retorna as configurações atuais de nuvem com auto-detecção de OneDrive e serviços locais.

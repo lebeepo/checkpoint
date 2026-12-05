@@ -8,8 +8,9 @@ use tauri::{
 use uuid::Uuid;
 
 use crate::ui::state::{
-    CleanResult, CloudConfigView, DashboardSummary, DevUiState, ExportResult, LocationView,
-    OptimizationResult, ReconciliationView, RestoreApiResponse, SafetyBackupGroup, SnapshotView,
+    CleanResult, CloudConfigView, DashboardSummary, DevUiState, ExportResult, IgnoredLocationView,
+    LocationView, OptimizationResult, ReconciliationView, RestoreApiResponse, SafetyBackupGroup,
+    SnapshotView,
 };
 use savevault_core::config::Config;
 
@@ -337,6 +338,27 @@ pub async fn remove_game_location(
 }
 
 #[tauri::command]
+pub async fn get_ignored_locations(
+    state: State<'_, Arc<DevUiState>>,
+) -> Result<Vec<IgnoredLocationView>, String> {
+    state
+        .get_ignored_locations()
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn unignore_location(
+    state: State<'_, Arc<DevUiState>>,
+    id: String,
+) -> Result<(), String> {
+    state
+        .unignore_location(&id)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub async fn restore_snapshot(
     state: State<'_, Arc<DevUiState>>,
     snapshot_id: String,
@@ -448,6 +470,8 @@ pub fn run_tauri_app(state: Arc<DevUiState>) -> anyhow::Result<()> {
             scan_games,
             clean_unrecognized_games,
             remove_game_location,
+            get_ignored_locations,
+            unignore_location,
             restore_snapshot,
             restore_game_saves,
             add_game,

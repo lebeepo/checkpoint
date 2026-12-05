@@ -190,11 +190,17 @@
         <div class="section-header">
           <div>
             <h2 class="section-title">Histórico de Backups</h2>
-            <span class="section-subtitle">Versões salvas e prontas para restauração segura</span>
+            <span id="atividade-count-subtitle" class="section-subtitle">Versões salvas e prontas para restauração segura</span>
           </div>
-          <select id="atividade-game-filter" class="config-select" style="max-width: 200px; padding: 6px 10px; font-size: 12px;">
-            <option value="">Todos os jogos</option>
-          </select>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#94a3b8;cursor:pointer;">
+              <input id="atividade-only-saves" type="checkbox" checked style="cursor:pointer;" />
+              <span>Apenas saves principais</span>
+            </label>
+            <select id="atividade-game-filter" class="config-select" style="max-width: 200px; padding: 6px 10px; font-size: 12px;">
+              <option value="">Todos os jogos</option>
+            </select>
+          </div>
         </div>
         <div style="display:flex;gap:12px;margin-bottom:14px;padding:10px 14px;background:rgba(30,41,59,0.5);border:1px solid rgba(148,163,184,0.15);border-radius:8px;font-size:12px;color:#94a3b8;align-items:center;">
           <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" style="flex-shrink:0;color:#38bdf8;"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
@@ -343,6 +349,15 @@
               <button id="btn-open-logs" type="button" class="btn-secondary" data-action="open-logs" style="display:flex;align-items:center;gap:6px;">
                 <span>📄 Abrir Pasta de Logs</span>
               </button>
+            </div>
+          </div>
+
+          <!-- Jogos Ignorados (Blacklist) -->
+          <div class="config-card">
+            <span class="config-label">Jogos Ignorados (Blacklist)</span>
+            <span class="config-help">Jogos que você removeu do monitoramento. Desbloqueie aqui caso queira voltar a protegê-los.</span>
+            <div id="ignored-locations-list" style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+              <p style="font-size:12px;color:#94a3b8;">Nenhum jogo ignorado.</p>
             </div>
           </div>
 
