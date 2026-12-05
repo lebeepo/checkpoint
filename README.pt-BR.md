@@ -8,7 +8,7 @@
 
 Aplicativo desktop para Windows de backup automático e sincronização em nuvem de saves de jogos, escrito em Rust com interface Tauri v2.
 
-![Interface do checkpoint](docs/assets/dashboard.jpg)
+![Interface do checkpoint](docs/assets/dashboard.png)
 
 ## Visão Geral
 

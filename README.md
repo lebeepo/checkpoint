@@ -8,7 +8,7 @@ English | [Português (Brasil)](README.pt-BR.md)
 
 Automatic game save backup and cloud sync desktop app for Windows, written in Rust with a Tauri v2 interface.
 
-![checkpoint dashboard](docs/assets/dashboard.jpg)
+![checkpoint dashboard](docs/assets/dashboard.png)
 
 ## Overview
 
